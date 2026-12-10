@@ -2615,24 +2615,119 @@ function downloadLaporanFullPNG() {
   });
 }
 
-function downloadRekapPDF() {
-  const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF('p', 'mm', 'a4');
-  pdf.setFontSize(14);
-  pdf.text('REKAP PENDAPATAN PER JENIS SAMPAH - SAKU HIJAU', 15, 20);
-  pdf.setFontSize(10);
-  pdf.text(`Tanggal: ${document.getElementById('rekapTglDisplay').innerText}`, 15, 28);
-  let y = 38;
-  document.querySelectorAll('#bodyRekapJenisAdmin tr').forEach(tr => {
-    const tds = tr.querySelectorAll('td');
-    if (tds.length === 3) {
-      pdf.text(`${tds[0].innerText} : ${tds[1].innerText} (${tds[2].innerText})`, 15, y);
-      y += 7;
-    }
-  });
-  pdf.save(`Rekap_Jenis_${Date.now()}.pdf`);
-}
+async function downloadRekapPDF() {
+  const rows = Array.from(document.querySelectorAll('#bodyRekapJenisAdmin tr'))
+    .filter(tr => tr.querySelectorAll('td').length === 3);
 
+  if (rows.length === 0) {
+    return Swal.fire('Info', 'Belum ada data rekap untuk diunduh.', 'info');
+  }
+
+  const tglDisplay = document.getElementById('rekapTglDisplay')?.innerText || '-';
+  const grandBerat = document.getElementById('grandTotalBerat')?.innerText || '0.00 Kg';
+  const grandNilai = document.getElementById('grandTotalNilai')?.innerText || 'Rp 0';
+  const waktuUnduh = new Date().toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  });
+
+  // Buat template HTML sementara off-screen sesuai format cetak lanskap
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = [
+    'position: fixed',
+    'left: -9999px',
+    'top: 0',
+    'width: 1000px',
+    'background: #ffffff',
+    'padding: 40px 55px',
+    "font-family: 'Plus Jakarta Sans', Arial, sans-serif",
+    'color: #0f172a',
+    'box-sizing: border-box'
+  ].join(';');
+
+  const tbodyHtml = rows.map((tr, idx) => {
+    const tds = tr.querySelectorAll('td');
+    const bgRow = idx % 2 === 0 ? '#f1f5f9' : '#ffffff';
+    return `
+      <tr style="background-color: ${bgRow};">
+        <td style="padding: 11px 16px; text-align: left; font-weight: 500; color: #1e293b;">${tds[0].innerText.trim()}</td>
+        <td style="padding: 11px 16px; text-align: right; font-weight: 600; color: #1e293b;">${tds[1].innerText.trim()}</td>
+        <td style="padding: 11px 16px; text-align: right; font-weight: 600; color: #64748b;">${tds[2].innerText.trim()}</td>
+      </tr>
+    `;
+  }).join('');
+
+  wrapper.innerHTML = `
+    <div style="text-align: center; margin-bottom: 24px;">
+      <h2 style="margin: 0 0 8px 0; font-size: 24px; font-weight: 800; color: #0f5132; letter-spacing: 0.4px;">
+        REKAP PENDAPATAN PER JENIS SAMPAH
+      </h2>
+      <div style="font-size: 14px; color: #1e293b; line-height: 1.5; font-weight: 500;">
+        Tanggal: ${tglDisplay}<br>
+        Bank Sampah Saku Hijau - Bapperida Karanganyar
+      </div>
+    </div>
+
+    <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+      <thead>
+        <tr style="background-color: #198754; color: #ffffff;">
+          <th style="padding: 13px 16px; text-align: left; font-weight: 700;">Jenis Sampah</th>
+          <th style="padding: 13px 16px; text-align: right; font-weight: 700; width: 180px;">Total Berat</th>
+          <th style="padding: 13px 16px; text-align: right; font-weight: 700; width: 180px;">Total Nilai</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${tbodyHtml}
+      </tbody>
+      <tfoot>
+        <tr style="background-color: #1e293b; color: #fbbf24; font-weight: 800; font-size: 14.5px;">
+          <td style="padding: 14px 16px; text-align: left;">GRAND TOTAL</td>
+          <td style="padding: 14px 16px; text-align: right;">${grandBerat}</td>
+          <td style="padding: 14px 16px; text-align: right;">${grandNilai}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div style="text-align: center; margin-top: 16px; font-size: 11px; font-style: italic; color: #64748b;">
+      Diunduh: ${waktuUnduh} | Bank Sampah Saku Hijau
+    </div>
+  `;
+
+  document.body.appendChild(wrapper);
+
+  try {
+    const canvas = await html2canvas(wrapper, { scale: 2, backgroundColor: '#ffffff' });
+    const imgData = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('l', 'mm', 'a4'); // Orientasi Landscape A4
+
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 10;
+    const maxW = pageWidth - margin * 2;
+    const maxH = pageHeight - margin * 2;
+
+    let renderW = maxW;
+    let renderH = (canvas.height * renderW) / canvas.width;
+    if (renderH > maxH) {
+      renderH = maxH;
+      renderW = (canvas.width * renderH) / canvas.height;
+    }
+
+    const posX = (pageWidth - renderW) / 2;
+    const posY = Math.max(margin, (pageHeight - renderH) / 2);
+
+    pdf.addImage(imgData, 'PNG', posX, posY, renderW, renderH);
+    pdf.save(`Rekap_Jenis_Sampah_${tglDisplay.replace(/\//g, '-')}.pdf`);
+  } finally {
+    document.body.removeChild(wrapper);
+  }
+}
 // ============================================================
 // 8. FITUR EKSPOR CSV & IMPOR CSV + CONTOH FORMAT
 // ============================================================
