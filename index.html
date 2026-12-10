@@ -3648,6 +3648,40 @@ let cacheSemuaDenda = [];
 let cacheRekapDenda = [];
 let sisaDendaTerpilih = 0;
 
+const URUTAN_BIDANG = ['Sekretariat', 'RENDALEV', 'PEMSOSBUD', 'PIPW', 'RISNOV'];
+
+function urutkanBidang(a, b) {
+  const ia = URUTAN_BIDANG.findIndex(x => x.toLowerCase() === String(a || '').toLowerCase());
+  const ib = URUTAN_BIDANG.findIndex(x => x.toLowerCase() === String(b || '').toLowerCase());
+  if (ia !== -1 && ib !== -1) return ia - ib;
+  if (ia !== -1) return -1;
+  if (ib !== -1) return 1;
+  return String(a || '').localeCompare(String(b || ''), 'id', { sensitivity: 'base' });
+}
+
+function urutkanGrupBidangAbjad(list) {
+  return [...list].sort((a, b) => {
+    const cmpBidang = urutkanBidang(a.bidang, b.bidang);
+    if (cmpBidang !== 0) return cmpBidang;
+    return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+  });
+}
+
+function isiDropdownFilterBidang() {
+  const elBidang = document.getElementById('filterBidangDenda');
+  if (!elBidang) return;
+  const nilaiLama = elBidang.value || 'all';
+  const daftarBidang = [...new Set(cacheRekapDenda.map(r => String(r.bidang || '-').trim()))].sort(urutkanBidang);
+
+  elBidang.innerHTML =
+    '<option value="all">Semua Bidang</option>' +
+    daftarBidang.map(b => `<option value="${b}">${b}</option>`).join('');
+
+  if (daftarBidang.includes(nilaiLama)) {
+    elBidang.value = nilaiLama;
+  }
+}
+
 function inisialisasiFormDendaAdmin() {
   const elTglBayar = document.getElementById('tglBayarDenda');
   if (elTglBayar && !elTglBayar.value) {
@@ -3662,10 +3696,20 @@ function inisialisasiFormDendaAdmin() {
   }
 }
 
+function tambahHariISO(isoDate, jumlahHari) {
+  const clean = normDate(isoDate);
+  if (!clean) return '';
+  const [y, m, d] = clean.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + jumlahHari));
+  return dt.toISOString().slice(0, 10);
+}
+
 async function loadInfoDendaTerakhir() {
   inisialisasiFormDendaAdmin();
   const elText = document.getElementById('infoDendaText');
   const btnBatal = document.getElementById('btnBatalkanDenda');
+  const elMulai = document.getElementById('tglDendaMulai');
+  const elSampai = document.getElementById('tglDendaSampai');
   if (!elText) return;
 
   const { data, error } = await sb
@@ -3679,6 +3723,14 @@ async function loadInfoDendaTerakhir() {
     elText.innerHTML = '<i class="bi bi-info-circle me-1"></i> Belum ada riwayat periode denda otomatis.';
     if (btnBatal) btnBatal.classList.add('d-none');
     periodeTampil = null;
+
+    // Default Senin - Jumat minggu berjalan jika belum pernah ada denda
+    const today = todayWIB();
+    const [y, m, d] = today.split('-').map(Number);
+    const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Min, 1=Sen, ...
+    const diffSenin = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    if (elMulai) elMulai.value = tambahHariISO(today, diffSenin);
+    if (elSampai) elSampai.value = tambahHariISO(today, diffSenin + 4);
     return;
   }
 
@@ -3695,6 +3747,10 @@ async function loadInfoDendaTerakhir() {
     <span class="badge bg-danger ms-1">${jumlahTerkena} nasabah</span>
   `;
   if (btnBatal) btnBatal.classList.remove('d-none');
+
+  // Otomatis isi periode berikutnya (+7 hari dari periode terakhir)
+  if (elMulai) elMulai.value = tambahHariISO(mulaiTerakhir, 7);
+  if (elSampai) elSampai.value = tambahHariISO(sampaiTerakhir, 7);
 }
 
 async function jalankanDendaOtomatis() {
@@ -4010,10 +4066,29 @@ async function loadRiwayatDenda() {
 
   cacheRekapDenda = Object.values(map)
     .filter(r => (r.status || 'Aktif').toLowerCase() !== 'nonaktif' || r.denda > 0 || r.bayar > 0)
-    .map(r => ({ ...r, sisa: Math.max(0, r.denda - r.bayar) }))
-    .sort((a, b) => b.sisa - a.sisa || (a.nama || '').localeCompare(b.nama || ''));
+    .map(r => ({ ...r, sisa: Math.max(0, r.denda - r.bayar) }));
 
+  isiDropdownFilterBidang();
   renderTabelRekapDenda();
+}
+
+function getFilteredRekapDenda() {
+  const keyword = String(document.getElementById('filterCariDenda')?.value || '').trim().toLowerCase();
+  const bidangFilter = document.getElementById('filterBidangDenda')?.value || 'all';
+  const statusFilter = document.getElementById('filterStatusDenda')?.value || 'all';
+
+  return cacheRekapDenda.filter(r => {
+    const cocokText =
+      !keyword ||
+      (r.nama || '').toLowerCase().includes(keyword) ||
+      (r.bidang || '').toLowerCase().includes(keyword);
+    const cocokBidang = bidangFilter === 'all' || String(r.bidang || '-') === bidangFilter;
+    const cocokStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'tunggakan' && r.sisa > 0) ||
+      (statusFilter === 'lunas' && r.sisa <= 0);
+    return cocokText && cocokBidang && cocokStatus;
+  });
 }
 
 function renderTabelRekapDenda() {
@@ -4026,21 +4101,7 @@ function renderTabelRekapDenda() {
   if (thAksi) thAksi.classList.toggle('hidden', !isAdmin);
   if (tdFooterAksi) tdFooterAksi.classList.toggle('hidden', !isAdmin);
 
-  const keyword = String(document.getElementById('filterCariDenda')?.value || '').trim().toLowerCase();
-  const statusFilter = document.getElementById('filterStatusDenda')?.value || 'all';
-
-  const filtered = cacheRekapDenda.filter(r => {
-    const cocokText =
-      !keyword ||
-      (r.nama || '').toLowerCase().includes(keyword) ||
-      (r.bidang || '').toLowerCase().includes(keyword);
-    const cocokStatus =
-      statusFilter === 'all' ||
-      (statusFilter === 'tunggakan' && r.sisa > 0) ||
-      (statusFilter === 'lunas' && r.sisa <= 0);
-    return cocokText && cocokStatus;
-  });
-
+  const filtered = urutkanGrupBidangAbjad(getFilteredRekapDenda());
   if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="${isAdmin ? 7 : 6}" class="text-center py-4 text-muted">Data anggota tidak ditemukan.</td></tr>`;
     document.getElementById('totalDendaAll').innerText = 'Rp 0';
@@ -4084,8 +4145,10 @@ function renderTabelRekapDenda() {
 
 function resetFilterDenda() {
   const elCari = document.getElementById('filterCariDenda');
+  const elBidang = document.getElementById('filterBidangDenda');
   const elStatus = document.getElementById('filterStatusDenda');
   if (elCari) elCari.value = '';
+  if (elBidang) elBidang.value = 'all';
   if (elStatus) elStatus.value = 'all';
   renderTabelRekapDenda();
 }
@@ -4152,7 +4215,8 @@ async function hapusItemDenda(idRow, idNasabah) {
 }
 
 async function downloadRiwayatDenda() {
-  if (!cacheRekapDenda || cacheRekapDenda.length === 0) {
+  const filtered = urutkanGrupBidangAbjad(getFilteredRekapDenda());
+  if (!filtered || filtered.length === 0) {
     return Swal.fire('Info', 'Belum ada data rekap denda untuk dicetak.', 'info');
   }
 
@@ -4166,7 +4230,7 @@ async function downloadRiwayatDenda() {
   });
 
   let gD = 0, gB = 0, gS = 0;
-  const rowsHtml = cacheRekapDenda
+  const rowsHtml = filtered
     .map((r, idx) => {
       gD += r.denda;
       gB += r.bayar;
@@ -4200,7 +4264,7 @@ async function downloadRiwayatDenda() {
 
   wrapper.innerHTML = `
     <div style="text-align: center; border-bottom: 3px solid #198754; padding-bottom: 12px; margin-bottom: 18px;">
-      <h2 style="margin: 0 0 4px 0; font-size: 20px; font-weight: 800; color: #0f5132;">REKAPITULASI DENDA ANGGOTA</h2>
+      <h2 style="margin: 0 0 4px 0; font-size: 20px; font-weight: 800; color: #0f5132;">REKAPITULASI DENDA ANGGOTA (PER BIDANG)</h2>
       <div style="font-size: 13px; font-weight: 700; color: #198754;">BANK SAMPAH SAKU HIJAU</div>
       <div style="font-size: 11px; color: #475569;">Badan Perencanaan Pembangunan, Riset dan Inovasi Daerah Kabupaten Karanganyar</div>
     </div>
@@ -4209,7 +4273,7 @@ async function downloadRiwayatDenda() {
       <thead>
         <tr style="background-color: #198754; color: #ffffff;">
           <th style="padding: 9px; border: 1px solid #146c43; width: 42px;">NO</th>
-          <th style="padding: 9px; border: 1px solid #146c43; text-align: left;">NAMA ANGGOTA</th>
+          <th style="padding: 9px; border: 1px solid #146c43; text-align: left;">NAMA</th>
           <th style="padding: 9px; border: 1px solid #146c43; width: 120px;">BIDANG</th>
           <th style="padding: 9px; border: 1px solid #146c43; text-align: right; width: 110px;">DENDA</th>
           <th style="padding: 9px; border: 1px solid #146c43; text-align: right; width: 110px;">BAYAR</th>
@@ -4257,12 +4321,11 @@ async function downloadRiwayatDenda() {
       heightLeft -= (pdfHeight - margin * 2);
     }
 
-    pdf.save(`Rekap_Denda_SakuHijau_${todayWIB()}.pdf`);
+    pdf.save(`Rekap_Denda_PerBidang_SakuHijau_${todayWIB()}.pdf`);
   } finally {
     document.body.removeChild(wrapper);
   }
-}
-  
+}  
 // ============================================================
 // 13. PENARIKAN DANA (ITERASI 20 PUTARAN + SISA KE KAS GAS)
 // ============================================================
