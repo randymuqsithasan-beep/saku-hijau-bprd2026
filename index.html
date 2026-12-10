@@ -4048,125 +4048,123 @@ function renderTabunganPage(saldoBersihOverride, showAllRows = false) {
 }
 
 async function downloadTabunganPDF() {
-  const area = document.getElementById('areaKopTabungan');
-  if (!area) return;
+  const el = document.getElementById('areaKartuTabungan') || document.querySelector('.kartu-tabungan');
+  if (!el) return;
 
   Swal.fire({
-    title: 'Menyiapkan Kartu Tabungan PDF...',
+    title: 'Menyiapkan PDF...',
+    text: 'Mohon tunggu sebentar',
     allowOutsideClick: false,
     didOpen: () => Swal.showLoading()
   });
 
-  // 1. Render semua baris transaksi (tanpa paginasi)
-  renderTabunganPage(saldoBersihTabungan, true);
-
-  // 2. Paksa lebar 850px sementara agar hasil cetak dari HP maupun laptop identik
-  const styleAsli = {
-    width: area.style.width,
-    maxWidth: area.style.maxWidth,
-    margin: area.style.margin
-  };
-  area.style.width = '850px';
-  area.style.maxWidth = 'none';
-  area.style.margin = '0';
-
   try {
-    // Beri jeda singkat agar DOM selesai me-render seluruh baris
-    await new Promise(resolve => setTimeout(resolve, 120));
-
-    // Hitung titik potong antar-baris (tr) agar pemotongan halaman tidak membelah teks
-    const areaRect = area.getBoundingClientRect();
-    const totalHeightDOM = area.offsetHeight;
-    const trElements = Array.from(area.querySelectorAll('#tableNasabahBody tr, tfoot tr'));
-    const rowBottoms = trElements
-      .map(tr => tr.getBoundingClientRect().bottom - areaRect.top)
-      .filter(pos => pos > 0 && pos <= totalHeightDOM);
-
     const scale = 2;
-    const canvas = await html2canvas(area, {
-      scale,
+    const rootRect = el.getBoundingClientRect();
+
+    // 1. Ukur posisi header tabel (<thead>) dan setiap baris transaksi (<tbody> tr)
+    const thead = el.querySelector('thead');
+    const theadRect = thead ? thead.getBoundingClientRect() : null;
+    const rows = Array.from(el.querySelectorAll('tbody tr'));
+    const rowBottomsPx = rows.map(tr => Math.round((tr.getBoundingClientRect().bottom - rootRect.top) * scale));
+
+    // 2. Render seluruh kartu tabungan ke canvas
+    const canvas = await html2canvas(el, {
+      scale: scale,
       useCORS: true,
-      backgroundColor: '#FFCC80',
-      width: 850,
-      windowWidth: 850,
+      allowTaint: false,
+      backgroundColor: '#ffffff',
       logging: false
     });
 
+    const W = canvas.width;
+    const H = canvas.height;
+    if (!rowBottomsPx.includes(H)) rowBottomsPx.push(H);
+
+    // 3. Ekstrak potongan gambar <thead> (beserta margin & border kiri-kanan kartu)
+    let theadCanvas = null;
+    let theadHeightPx = 0;
+    if (theadRect) {
+      const theadStartPx = Math.max(0, Math.round((theadRect.top - rootRect.top) * scale) - 2);
+      const theadEndPx = Math.min(H, Math.round((theadRect.bottom - rootRect.top) * scale) + 1);
+      theadHeightPx = Math.max(0, theadEndPx - theadStartPx);
+
+      if (theadHeightPx > 0) {
+        theadCanvas = document.createElement('canvas');
+        theadCanvas.width = W;
+        theadCanvas.height = theadHeightPx;
+        const tCtx = theadCanvas.getContext('2d');
+        tCtx.drawImage(canvas, 0, theadStartPx, W, theadHeightPx, 0, 0, W, theadHeightPx);
+      }
+    }
+
+    // 4. Susun halaman A4 tanpa memotong baris dan ulangi <thead> di halaman 2+
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF('p', 'mm', 'a4');
-    const pageWidthMM = pdf.internal.pageSize.getWidth();   // 210 mm
-    const pageHeightMM = pdf.internal.pageSize.getHeight(); // 297 mm
-    const marginX = 8;
-    const marginY = 10;
-    const usableWidthMM = pageWidthMM - marginX * 2;
-    const usableHeightMM = pageHeightMM - marginY * 2;
+    const pdfWidth = 210;
+    const pdfHeight = 297;
+    const marginX = 10;
+    const marginTop = 12;
+    const marginBottom = 12;
 
-    // Tinggi maksimal 1 halaman A4 dalam satuan pixel DOM (berdasarkan lebar 850px)
-    const maxPageHeightDOM = (850 * usableHeightMM) / usableWidthMM;
+    const renderWidthMm = pdfWidth - marginX * 2;
+    const pxToMm = renderWidthMm / W;
+    const mmToPx = W / renderWidthMm;
+    const maxPageContentPx = Math.floor((pdfHeight - marginTop - marginBottom) * mmToPx);
+    const theadHeightMm = theadHeightPx * pxToMm;
+    const theadImg = theadCanvas ? theadCanvas.toDataURL('image/png') : null;
 
-    // Susun titik potong tiap halaman tepat di garis batas bawah <tr>
-    const cutPointsDOM = [0];
-    let currentStartDOM = 0;
+    let currentY = 0;
+    let pageIndex = 0;
 
-    while (currentStartDOM + maxPageHeightDOM < totalHeightDOM) {
-      const targetMaxDOM = currentStartDOM + maxPageHeightDOM;
-      // Cari batas bawah baris terakhir yang masih muat di halaman ini
-      const validBottoms = rowBottoms.filter(b => b > currentStartDOM + 80 && b <= targetMaxDOM);
-      const nextCutDOM = validBottoms.length > 0
-        ? validBottoms[validBottoms.length - 1]
-        : targetMaxDOM;
+    while (currentY < H) {
+      const availablePx = (pageIndex === 0)
+        ? maxPageContentPx
+        : (maxPageContentPx - theadHeightPx);
+      const maxEndPx = currentY + availablePx;
 
-      cutPointsDOM.push(nextCutDOM);
-      currentStartDOM = nextCutDOM;
-    }
-    cutPointsDOM.push(totalHeightDOM);
+      let nextCutPx = H;
+      if (maxEndPx < H) {
+        const validCuts = rowBottomsPx.filter(b => b > currentY + 10 && b <= maxEndPx);
+        nextCutPx = validCuts.length > 0 ? validCuts[validCuts.length - 1] : maxEndPx;
+      }
 
-    // Render setiap potongan ke halaman PDF
-    for (let i = 0; i < cutPointsDOM.length - 1; i++) {
-      if (i > 0) pdf.addPage();
+      const sliceHeightPx = nextCutPx - currentY;
+      const sliceCanvas = document.createElement('canvas');
+      sliceCanvas.width = W;
+      sliceCanvas.height = sliceHeightPx;
+      const sCtx = sliceCanvas.getContext('2d');
+      sCtx.drawImage(canvas, 0, currentY, W, sliceHeightPx, 0, 0, W, sliceHeightPx);
+      const sliceImg = sliceCanvas.toDataURL('image/png');
 
-      const startDOM = cutPointsDOM[i];
-      const endDOM = cutPointsDOM[i + 1];
-      const sliceHeightDOM = endDOM - startDOM;
+      if (pageIndex > 0) {
+        pdf.addPage();
+        pdf.setFontSize(8);
+        pdf.setTextColor(120);
+        pdf.text(`Halaman ${pageIndex + 1}`, pdfWidth - marginX, marginTop - 2.5, { align: 'right' });
 
-      const sy = Math.round(startDOM * scale);
-      const sHeight = Math.round(sliceHeightDOM * scale);
-      if (sHeight <= 0) continue;
+        if (theadImg) {
+          pdf.addImage(theadImg, 'PNG', marginX, marginTop, renderWidthMm, theadHeightMm);
+        }
+        pdf.addImage(sliceImg, 'PNG', marginX, marginTop + theadHeightMm, renderWidthMm, sliceHeightPx * pxToMm);
+      } else {
+        pdf.addImage(sliceImg, 'PNG', marginX, marginTop, renderWidthMm, sliceHeightPx * pxToMm);
+      }
 
-      const pageCanvas = document.createElement('canvas');
-      pageCanvas.width = canvas.width;
-      pageCanvas.height = sHeight;
-
-      const ctx = pageCanvas.getContext('2d');
-      ctx.fillStyle = '#FFCC80';
-      ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-      ctx.drawImage(canvas, 0, sy, canvas.width, sHeight, 0, 0, canvas.width, sHeight);
-
-      const renderHeightMM = (sliceHeightDOM * usableWidthMM) / 850;
-      pdf.addImage(
-        pageCanvas.toDataURL('image/png'),
-        'PNG',
-        marginX,
-        marginY,
-        usableWidthMM,
-        renderHeightMM
-      );
+      currentY = nextCutPx;
+      pageIndex++;
     }
 
-    const namaFile = (session.nama || 'Nasabah').trim().replace(/\s+/g, '_');
-    pdf.save(`Kartu_Tabungan_${namaFile}.pdf`);
+    const namaNasabah = (document.getElementById('cardNamaNasabah')?.textContent || 'Nasabah')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]+/g, '_');
+    pdf.save(`Kartu_Tabungan_${namaNasabah}.pdf`);
     Swal.close();
   } catch (err) {
-    Swal.fire('Gagal', 'Terjadi kesalahan saat membuat PDF: ' + err.message, 'error');
-  } finally {
-    // 3. Kembalikan tampilan layar dan paginasi ke kondisi semula
-    area.style.width = styleAsli.width;
-    area.style.maxWidth = styleAsli.maxWidth;
-    area.style.margin = styleAsli.margin;
-    renderTabunganPage(saldoBersihTabungan, false);
+    console.error(err);
+    Swal.fire('Gagal', 'Terjadi kesalahan saat membuat PDF kartu tabungan.', 'error');
   }
 }
-
 // ============================================================
 // 16. DROPDOWN SELECT2 & STARTUP
 // ============================================================
