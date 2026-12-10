@@ -3639,119 +3639,304 @@ function hapusJenis(id, nama) {
 }
 
 // ============================================================
-// 12. DENDA & PENARIKAN DANA (RUMUS EKSAK GAS)
+// 12. DENDA & PENARIKAN DANA (RUMUS & ALUR EKSAK GAS)
 // ============================================================
+let cacheSemuaDenda = [];
+let cacheRekapDenda = [];
+let sisaDendaTerpilih = 0;
+
+function inisialisasiFormDendaAdmin() {
+  const elTglBayar = document.getElementById('tglBayarDenda');
+  if (elTglBayar && !elTglBayar.value) {
+    elTglBayar.value = todayWIB();
+  }
+  if (typeof $ !== 'undefined') {
+    $('#dendaNasabah')
+      .off('change.denda')
+      .on('change.denda', function () {
+        tampilkanTotalDenda(this.value);
+      });
+  }
+}
+
 async function loadInfoDendaTerakhir() {
+  inisialisasiFormDendaAdmin();
   const elText = document.getElementById('infoDendaText');
   const btnBatal = document.getElementById('btnBatalkanDenda');
   if (!elText) return;
 
-  const { data } = await sb.from('denda').select('*').eq('tipe', 'otomatis').order('sampai', { ascending: false }).limit(1);
-  if (!data || data.length === 0) {
-    elText.innerHTML = '<i class="bi bi-info-circle"></i> Belum ada riwayat periode denda.';
+  const { data, error } = await sb
+    .from('denda')
+    .select('*')
+    .eq('tipe', 'otomatis')
+    .order('sampai', { ascending: false })
+    .order('id', { ascending: false });
+
+  if (error || !data || data.length === 0) {
+    elText.innerHTML = '<i class="bi bi-info-circle me-1"></i> Belum ada riwayat periode denda otomatis.';
     if (btnBatal) btnBatal.classList.add('d-none');
     periodeTampil = null;
     return;
   }
-  periodeTampil = { mulai: normDate(data[0].mulai), sampai: normDate(data[0].sampai) };
-  elText.innerHTML = `<b>Periode terakhir:</b> ${isoToIndo(periodeTampil.mulai)} s.d ${isoToIndo(periodeTampil.sampai)}`;
+
+  const mulaiTerakhir = normDate(data[0].mulai);
+  const sampaiTerakhir = normDate(data[0].sampai);
+  const jumlahTerkena = data.filter(
+    d => normDate(d.mulai) === mulaiTerakhir && normDate(d.sampai) === sampaiTerakhir
+  ).length;
+
+  periodeTampil = { mulai: mulaiTerakhir, sampai: sampaiTerakhir, jumlah: jumlahTerkena };
+  elText.innerHTML = `
+    <i class="bi bi-calendar-check me-1"></i>
+    <b>Periode terakhir:</b> ${isoToIndo(mulaiTerakhir)} s.d ${isoToIndo(sampaiTerakhir)}
+    <span class="badge bg-danger ms-1">${jumlahTerkena} nasabah</span>
+  `;
   if (btnBatal) btnBatal.classList.remove('d-none');
 }
 
 async function jalankanDendaOtomatis() {
   const mulai = normDate(document.getElementById('tglDendaMulai').value);
   const sampai = normDate(document.getElementById('tglDendaSampai').value);
-  if (!mulai || !sampai) return Swal.fire('Perhatian', 'Pilih rentang tanggal terlebih dahulu.', 'warning');
-  if (mulai > sampai) return Swal.fire('Perhatian', 'Tanggal mulai tidak boleh lebih besar dari tanggal sampai.', 'warning');
-
-  Swal.fire({ title: 'Memproses Denda...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-  const { nasabah, tabungan, denda } = await fetchAllTables();
-
-  const labelPeriodeGAS = `Alpa Periode ${mulai} s.d ${sampai}`;
-  const sudahAdaPeriode = denda.some(d =>
-    (d.tipe === 'otomatis' && d.mulai === mulai && d.sampai === sampai) ||
-    String(d.ket || '').trim() === labelPeriodeGAS
-  );
-  if (sudahAdaPeriode) {
-    return Swal.fire('Periode Sudah Dicek', `Denda otomatis periode ${isoToIndo(mulai)} s.d ${isoToIndo(sampai)} sudah pernah dijalankan.`, 'warning');
+  if (!mulai || !sampai) {
+    return Swal.fire('Perhatian', 'Pilih rentang tanggal mulai dan sampai terlebih dahulu.', 'warning');
+  }
+  if (mulai > sampai) {
+    return Swal.fire('Perhatian', 'Tanggal mulai tidak boleh lebih besar dari tanggal sampai.', 'warning');
   }
 
-  const aktif = nasabah.filter(n =>
-    (n.role || 'nasabah').toLowerCase() !== 'admin' &&
-    (n.status || 'Aktif').toLowerCase() !== 'nonaktif'
-  );
-  const setorIds = new Set(tabungan.filter(t => t.tgl >= mulai && t.tgl <= sampai).map(t => t.id_nasabah));
-  const sudahDidendaIds = new Set(
-    denda
-      .filter(d => (d.mulai === mulai && d.sampai === sampai) || String(d.ket || '').trim() === labelPeriodeGAS)
-      .map(d => d.id_nasabah)
-  );
+  const btn = document.getElementById('btnCekDenda');
+  if (btn) btn.disabled = true;
 
-  const records = [];
-  aktif.forEach(n => {
-    if (!setorIds.has(n.id) && !sudahDidendaIds.has(n.id)) {
-      records.push({
-        tgl: sampai,
-        mulai,
-        sampai,
-        tipe: 'otomatis',
-        id_nasabah: n.id,
-        nama: n.nama,
-        bidang: n.bidang || '-',
-        ket: labelPeriodeGAS,
-        debit: 5000,
-        kredit: 0
-      });
+  try {
+    Swal.fire({ title: 'Memeriksa Data Setoran...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const { nasabah, tabungan, denda } = await fetchAllTables();
+
+    const labelPeriodeGAS = `Alpa Periode ${mulai} s.d ${sampai}`;
+    const sudahAdaPeriode = denda.some(
+      d =>
+        (d.tipe === 'otomatis' && d.mulai === mulai && d.sampai === sampai) ||
+        String(d.ket || '').trim() === labelPeriodeGAS
+    );
+    if (sudahAdaPeriode) {
+      return Swal.fire(
+        'Periode Sudah Dicek',
+        `Denda otomatis periode ${isoToIndo(mulai)} s.d ${isoToIndo(sampai)} sudah pernah dijalankan.`,
+        'warning'
+      );
     }
-  });
-  if (records.length > 0) await sb.from('denda').insert(records);
-  Swal.fire('Selesai', `${records.length} nasabah tercatat terkena denda Rp 5.000.`, 'success');
-  loadInfoDendaTerakhir();
-  loadRiwayatDenda();
+
+    const aktif = nasabah
+      .filter(
+        n =>
+          (n.role || 'nasabah').toLowerCase() !== 'admin' &&
+          (n.status || 'Aktif').toLowerCase() !== 'nonaktif'
+      )
+      .sort((a, b) => (a.nama || '').localeCompare(b.nama || ''));
+
+    const setorIds = new Set(
+      tabungan.filter(t => t.tgl >= mulai && t.tgl <= sampai).map(t => t.id_nasabah)
+    );
+    const sudahDidendaIds = new Set(
+      denda
+        .filter(d => (d.mulai === mulai && d.sampai === sampai) || String(d.ket || '').trim() === labelPeriodeGAS)
+        .map(d => d.id_nasabah)
+    );
+
+    const kandidatDenda = aktif.filter(n => !setorIds.has(n.id) && !sudahDidendaIds.has(n.id));
+    Swal.close();
+
+    if (kandidatDenda.length === 0) {
+      return Swal.fire(
+        'Nihil Denda',
+        `Semua nasabah aktif (${aktif.length} orang) sudah menyetor sampah pada periode ${isoToIndo(mulai)} s.d ${isoToIndo(sampai)}.`,
+        'info'
+      );
+    }
+
+    const daftarHtml = kandidatDenda
+      .map((n, idx) => `<li class="text-start small py-1 border-bottom">${idx + 1}. <b>${n.nama}</b> <span class="text-muted">(${n.bidang || '-'})</span></li>`)
+      .join('');
+
+    const konfirmasi = await Swal.fire({
+      title: 'Konfirmasi Denda Otomatis',
+      html: `
+        <div class="text-start small mb-2 p-2 bg-light rounded border">
+          <div><b>Periode:</b> ${isoToIndo(mulai)} s.d ${isoToIndo(sampai)}</div>
+          <div><b>Nasabah Aktif:</b> ${aktif.length} orang | <b>Sudah Setor:</b> ${aktif.length - kandidatDenda.length} orang</div>
+          <div class="text-danger fw-bold mt-1">Tidak Setor (Kena Denda): ${kandidatDenda.length} orang × Rp 5.000 = ${fmtRp(kandidatDenda.length * 5000)}</div>
+        </div>
+        <div class="text-start small fw-bold mb-1">Daftar Nasabah Terkena Denda:</div>
+        <ul class="list-unstyled border rounded p-2 mb-0" style="max-height: 200px; overflow-y: auto;">${daftarHtml}</ul>
+      `,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#dc3545',
+      confirmButtonText: `Ya, Proses (${kandidatDenda.length} Orang)`,
+      cancelButtonText: 'Batal'
+    });
+
+    if (!konfirmasi.isConfirmed) return;
+
+    Swal.fire({ title: 'Menyimpan Data Denda...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+    const records = kandidatDenda.map(n => ({
+      tgl: sampai,
+      mulai,
+      sampai,
+      tipe: 'otomatis',
+      id_nasabah: n.id,
+      nama: n.nama,
+      bidang: n.bidang || '-',
+      ket: labelPeriodeGAS,
+      debit: 5000,
+      kredit: 0
+    }));
+
+    const { error } = await sb.from('denda').insert(records);
+    if (error) throw new Error(error.message);
+
+    Swal.fire('Berhasil!', `${records.length} nasabah tercatat terkena denda Rp 5.000.`, 'success');
+    await Promise.all([loadInfoDendaTerakhir(), loadRiwayatDenda()]);
+  } catch (err) {
+    Swal.fire('Gagal', err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function batalkanDendaPeriode() {
   if (!periodeTampil) return;
-  const { mulai, sampai } = periodeTampil;
-  const r = await Swal.fire({ title: 'Batalkan Denda Periode Ini?', text: `${isoToIndo(mulai)} s.d ${isoToIndo(sampai)}`, icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'Ya, Hapus' });
+  const { mulai, sampai, jumlah } = periodeTampil;
+  const r = await Swal.fire({
+    title: 'Batalkan Denda Periode Ini?',
+    html: `Menghapus seluruh catatan denda otomatis periode:<br><b>${isoToIndo(mulai)} s.d ${isoToIndo(sampai)}</b> (${jumlah || 0} nasabah).`,
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#d33',
+    confirmButtonText: 'Ya, Batalkan & Hapus',
+    cancelButtonText: 'Tidak'
+  });
   if (!r.isConfirmed) return;
 
-  await sb.from('denda').delete().eq('tipe', 'otomatis').eq('mulai', mulai).eq('sampai', sampai);
+  Swal.fire({ title: 'Membatalkan Denda...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  const { error } = await sb
+    .from('denda')
+    .delete()
+    .eq('tipe', 'otomatis')
+    .eq('mulai', mulai)
+    .eq('sampai', sampai);
+
+  if (error) return Swal.fire('Gagal', error.message, 'error');
+
   Swal.fire('Dibatalkan', 'Catatan denda periode terakhir berhasil dihapus.', 'success');
-  loadInfoDendaTerakhir();
-  loadRiwayatDenda();
+  await Promise.all([loadInfoDendaTerakhir(), loadRiwayatDenda()]);
+  const selectedId = $('#dendaNasabah').val();
+  if (selectedId) tampilkanTotalDenda(selectedId);
 }
 
 async function tampilkanTotalDenda(idNasabah) {
   const el = document.getElementById('infoTotalDenda');
-  if (!el || !idNasabah) return;
+  const btnLunas = document.getElementById('btnIsiLunasDenda');
+  if (!el) return;
+
+  if (!idNasabah) {
+    sisaDendaTerpilih = 0;
+    el.textContent = 'Rp 0';
+    el.className = 'fw-bold text-danger';
+    if (btnLunas) btnLunas.classList.add('d-none');
+    return;
+  }
+
   const allDenda = await fetchAllRows('denda', 'id', true);
-  const sisa = Math.max(0, allDenda
-    .filter(d => d.id_nasabah === idNasabah)
-    .reduce((s, d) => s + ((parseFloat(d.debit) || 0) - (parseFloat(d.kredit) || 0)), 0));
-  el.textContent = sisa <= 0 ? 'Lunas' : fmtRp(sisa);
+  const sisa = Math.max(
+    0,
+    allDenda
+      .filter(d => d.id_nasabah === idNasabah)
+      .reduce((s, d) => s + ((parseFloat(d.debit) || 0) - (parseFloat(d.kredit) || 0)), 0)
+  );
+
+  sisaDendaTerpilih = sisa;
+  if (sisa <= 0) {
+    el.textContent = 'Lunas (Rp 0)';
+    el.className = 'fw-bold text-success';
+    if (btnLunas) btnLunas.classList.add('d-none');
+  } else {
+    el.textContent = fmtRp(sisa);
+    el.className = 'fw-bold text-danger';
+    if (btnLunas) btnLunas.classList.remove('d-none');
+  }
+}
+
+function isiNominalLunasDenda() {
+  if (sisaDendaTerpilih > 0) {
+    document.getElementById('dendaNominal').value = sisaDendaTerpilih;
+  }
 }
 
 async function submitBayarDenda() {
   const idNasabah = $('#dendaNasabah').val();
+  const tglBayar = normDate(document.getElementById('tglBayarDenda')?.value) || todayWIB();
   const nominal = parseFloat(document.getElementById('dendaNominal').value) || 0;
-  if (!idNasabah || nominal <= 0) return Swal.fire('Perhatian', 'Pilih nasabah dan masukkan nominal.', 'warning');
 
-  const n = dataNasabahLengkap.find(x => x.id === idNasabah) || { nama: idNasabah, bidang: '-' };
-  await sb.from('denda').insert([{
-    tgl: todayWIB(),
-    tipe: 'bayar',
-    id_nasabah: idNasabah,
-    nama: n.nama,
-    bidang: n.bidang,
-    ket: 'Pembayaran Denda Tunai',
-    debit: 0,
-    kredit: nominal
-  }]);
-  document.getElementById('dendaNominal').value = '';
-  tampilkanTotalDenda(idNasabah);
-  loadRiwayatDenda();
-  Swal.fire('Berhasil', 'Pembayaran denda dicatat.', 'success');
+  if (!idNasabah) {
+    return Swal.fire('Perhatian', 'Pilih nasabah terlebih dahulu.', 'warning');
+  }
+  if (nominal <= 0) {
+    return Swal.fire('Perhatian', 'Masukkan nominal pembayaran denda yang valid.', 'warning');
+  }
+
+  await tampilkanTotalDenda(idNasabah);
+  if (sisaDendaTerpilih <= 0) {
+    return Swal.fire('Sudah Lunas', 'Nasabah ini tidak memiliki tunggakan denda.', 'info');
+  }
+  if (nominal > sisaDendaTerpilih) {
+    return Swal.fire(
+      'Nominal Melebihi Sisa',
+      `Nominal bayar (${fmtRp(nominal)}) melebihi sisa denda nasabah (${fmtRp(sisaDendaTerpilih)}).`,
+      'warning'
+    );
+  }
+
+  const btn = document.getElementById('btnSimpanBayarDenda');
+  if (btn) btn.disabled = true;
+
+  try {
+    Swal.fire({ title: 'Menyimpan Pembayaran...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const n = dataNasabahLengkap.find(x => x.id === idNasabah) || { nama: idNasabah, bidang: '-' };
+
+    const { error } = await sb.from('denda').insert([
+      {
+        tgl: tglBayar,
+        tipe: 'bayar',
+        id_nasabah: idNasabah,
+        nama: n.nama,
+        bidang: n.bidang || '-',
+        ket: 'Pembayaran Denda Tunai',
+        debit: 0,
+        kredit: nominal
+      }
+    ]);
+
+    if (error) throw new Error(error.message);
+
+    document.getElementById('dendaNominal').value = '';
+    await Promise.all([tampilkanTotalDenda(idNasabah), loadRiwayatDenda()]);
+    Swal.fire({ icon: 'success', title: 'Berhasil', text: `Pembayaran denda ${n.nama} sebesar ${fmtRp(nominal)} tercatat.`, timer: 1600, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire('Gagal', err.message, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function pilihBayarDendaDariTabel(idNasabah) {
+  $('#dendaNasabah').val(idNasabah).trigger('change');
+  await tampilkanTotalDenda(idNasabah);
+  if (sisaDendaTerpilih > 0) {
+    document.getElementById('dendaNominal').value = sisaDendaTerpilih;
+  }
+  document.getElementById('appSection')?.scrollTo({ top: 0, behavior: 'smooth' });
+  setTimeout(() => document.getElementById('dendaNominal')?.focus(), 300);
 }
 
 async function loadRiwayatDendaNasabah() {
@@ -3761,14 +3946,20 @@ async function loadRiwayatDendaNasabah() {
   const list = allDenda
     .filter(r => r.id_nasabah === session.id)
     .map(r => ({ ...r, tgl: normDate(r.tgl) }))
-    .sort((a, b) => (b.tgl || '').localeCompare(a.tgl || ''));
+    .sort((a, b) => (b.tgl || '').localeCompare(a.tgl || '') || Number(b.id) - Number(a.id));
 
   let totD = 0, totK = 0;
   tbody.innerHTML = list.length === 0
     ? '<tr><td colspan="4" class="text-center py-3 text-muted">Tidak ada catatan denda.</td></tr>'
     : list.map(r => {
-        totD += parseFloat(r.debit) || 0; totK += parseFloat(r.kredit) || 0;
-        return `<tr><td>${isoToIndo(r.tgl)}</td><td>${r.ket}</td><td class="text-danger">${r.debit ? fmtRp(r.debit) : '-'}</td><td class="text-success">${r.kredit ? fmtRp(r.kredit) : '-'}</td></tr>`;
+        totD += parseFloat(r.debit) || 0;
+        totK += parseFloat(r.kredit) || 0;
+        return `<tr>
+          <td>${isoToIndo(r.tgl)}</td>
+          <td>${r.ket}</td>
+          <td class="text-danger">${r.debit ? fmtRp(r.debit) : '-'}</td>
+          <td class="text-success">${r.kredit ? fmtRp(r.kredit) : '-'}</td>
+        </tr>`;
       }).join('');
 
   const sisa = Math.max(0, totD - totK);
@@ -3780,55 +3971,295 @@ async function loadRiwayatDendaNasabah() {
 async function loadRiwayatDenda() {
   const tbody = document.getElementById('tabelRiwayatDendaBody');
   if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="7" class="text-center py-3">Memuat rekapitulasi denda...</td></tr>';
+
   const { nasabah, denda } = await fetchAllTables();
+  cacheSemuaDenda = denda;
+
   const map = {};
-  nasabah.filter(n => (n.role || 'nasabah').toLowerCase() !== 'admin').forEach(n => {
-    map[n.id] = { nama: n.nama, bidang: n.bidang || '-', denda: 0, bayar: 0 };
-  });
+  nasabah
+    .filter(n => (n.role || 'nasabah').toLowerCase() !== 'admin')
+    .forEach(n => {
+      map[n.id] = {
+        id: n.id,
+        nama: n.nama,
+        bidang: n.bidang || '-',
+        status: n.status || 'Aktif',
+        denda: 0,
+        bayar: 0
+      };
+    });
+
   denda.forEach(d => {
-    if (!map[d.id_nasabah]) map[d.id_nasabah] = { nama: d.nama, bidang: d.bidang || '-', denda: 0, bayar: 0 };
+    if (!map[d.id_nasabah]) {
+      map[d.id_nasabah] = {
+        id: d.id_nasabah,
+        nama: d.nama,
+        bidang: d.bidang || '-',
+        status: 'Nonaktif',
+        denda: 0,
+        bayar: 0
+      };
+    }
     map[d.id_nasabah].denda += parseFloat(d.debit) || 0;
     map[d.id_nasabah].bayar += parseFloat(d.kredit) || 0;
   });
 
-  const rows = Object.values(map).sort((a, b) => Math.max(0, b.denda - b.bayar) - Math.max(0, a.denda - a.bayar));
+  cacheRekapDenda = Object.values(map)
+    .filter(r => (r.status || 'Aktif').toLowerCase() !== 'nonaktif' || r.denda > 0 || r.bayar > 0)
+    .map(r => ({ ...r, sisa: Math.max(0, r.denda - r.bayar) }))
+    .sort((a, b) => b.sisa - a.sisa || (a.nama || '').localeCompare(b.nama || ''));
+
+  renderTabelRekapDenda();
+}
+
+function renderTabelRekapDenda() {
+  const tbody = document.getElementById('tabelRiwayatDendaBody');
+  if (!tbody) return;
+
+  const isAdmin = (session.role || '').toLowerCase() === 'admin';
+  const thAksi = document.getElementById('thAksiDenda');
+  const tdFooterAksi = document.getElementById('tdFooterAksiDenda');
+  if (thAksi) thAksi.classList.toggle('hidden', !isAdmin);
+  if (tdFooterAksi) tdFooterAksi.classList.toggle('hidden', !isAdmin);
+
+  const keyword = String(document.getElementById('filterCariDenda')?.value || '').trim().toLowerCase();
+  const statusFilter = document.getElementById('filterStatusDenda')?.value || 'all';
+
+  const filtered = cacheRekapDenda.filter(r => {
+    const cocokText =
+      !keyword ||
+      (r.nama || '').toLowerCase().includes(keyword) ||
+      (r.bidang || '').toLowerCase().includes(keyword);
+    const cocokStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'tunggakan' && r.sisa > 0) ||
+      (statusFilter === 'lunas' && r.sisa <= 0);
+    return cocokText && cocokStatus;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="${isAdmin ? 7 : 6}" class="text-center py-4 text-muted">Data anggota tidak ditemukan.</td></tr>`;
+    document.getElementById('totalDendaAll').innerText = 'Rp 0';
+    document.getElementById('totalBayarAll').innerText = 'Rp 0';
+    document.getElementById('totalSisaAll').innerText = 'Rp 0';
+    return;
+  }
+
   let gD = 0, gB = 0, gS = 0;
-  tbody.innerHTML = rows.map((r, i) => {
-    const sisa = Math.max(0, r.denda - r.bayar);
-    gD += r.denda; gB += r.bayar; gS += sisa;
-    return `<tr>
-      <td class="text-center">${i + 1}</td>
-      <td><strong>${r.nama}</strong></td>
-      <td class="text-center">${r.bidang}</td>
-      <td class="text-center">${fmtRp(r.denda)}</td>
-      <td class="text-center text-success">${fmtRp(r.bayar)}</td>
-      <td class="text-center fw-bold ${sisa > 0 ? 'text-danger' : 'text-primary'}">${fmtRp(sisa)}</td>
-    </tr>`;
-  }).join('');
+  tbody.innerHTML = filtered
+    .map((r, i) => {
+      gD += r.denda;
+      gB += r.bayar;
+      gS += r.sisa;
+
+      const aksiCol = isAdmin
+        ? `<td class="text-center">
+            <div class="btn-group btn-group-sm">
+              ${r.sisa > 0 ? `<button type="button" class="btn btn-success" title="Input Bayar Denda" onclick="pilihBayarDendaDariTabel('${r.id}')"><i class="bi bi-cash"></i></button>` : ''}
+              <button type="button" class="btn btn-outline-dark" title="Rincian & Riwayat" onclick="bukaDetailDenda('${r.id}')"><i class="bi bi-list-ul"></i></button>
+            </div>
+          </td>`
+        : '';
+
+      return `<tr class="${r.sisa > 0 ? 'table-danger bg-opacity-10' : ''}">
+        <td class="text-center">${i + 1}</td>
+        <td><strong>${r.nama}</strong></td>
+        <td class="text-center">${r.bidang}</td>
+        <td class="text-center">${fmtRp(r.denda)}</td>
+        <td class="text-center text-success">${fmtRp(r.bayar)}</td>
+        <td class="text-center fw-bold ${r.sisa > 0 ? 'text-danger' : 'text-primary'}">${r.sisa > 0 ? fmtRp(r.sisa) : 'Lunas'}</td>
+        ${aksiCol}
+      </tr>`;
+    })
+    .join('');
 
   document.getElementById('totalDendaAll').innerText = fmtRp(gD);
   document.getElementById('totalBayarAll').innerText = fmtRp(gB);
   document.getElementById('totalSisaAll').innerText = fmtRp(gS);
 }
 
-function downloadRiwayatDenda() {
-  const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF('p', 'mm', 'a4');
-  pdf.setFontSize(13);
-  pdf.text('REKAPITULASI DENDA ANGGOTA - BANK SAMPAH SAKU HIJAU', 15, 18);
-  pdf.setFontSize(9);
-  let y = 28;
-  document.querySelectorAll('#tabelRiwayatDendaBody tr').forEach(tr => {
-    const tds = tr.querySelectorAll('td');
-    if (tds.length === 6) {
-      if (y > 280) { pdf.addPage(); y = 20; }
-      pdf.text(`${tds[0].innerText}. ${tds[1].innerText} (${tds[2].innerText}) | Denda: ${tds[3].innerText} | Bayar: ${tds[4].innerText} | Sisa: ${tds[5].innerText}`, 15, y);
-      y += 6;
-    }
-  });
-  pdf.save(`Rekap_Denda_${Date.now()}.pdf`);
+function resetFilterDenda() {
+  const elCari = document.getElementById('filterCariDenda');
+  const elStatus = document.getElementById('filterStatusDenda');
+  if (elCari) elCari.value = '';
+  if (elStatus) elStatus.value = 'all';
+  renderTabelRekapDenda();
 }
 
+function bukaDetailDenda(idNasabah) {
+  const info = cacheRekapDenda.find(r => r.id === idNasabah) || { nama: idNasabah, bidang: '-', denda: 0, bayar: 0, sisa: 0 };
+  const riwayat = cacheSemuaDenda
+    .filter(d => d.id_nasabah === idNasabah)
+    .sort((a, b) => (b.tgl || '').localeCompare(a.tgl || '') || Number(b.id) - Number(a.id));
+
+  document.getElementById('judulModalDetailDenda').innerText = info.nama;
+  document.getElementById('subjudulModalDetailDenda').innerText = `ID: ${idNasabah} | Bidang: ${info.bidang}`;
+  document.getElementById('detailTotalDenda').innerText = fmtRp(info.denda);
+  document.getElementById('detailTotalBayar').innerText = fmtRp(info.bayar);
+  document.getElementById('detailSisaDenda').innerText = info.sisa > 0 ? fmtRp(info.sisa) : 'Lunas (Rp 0)';
+
+  const tbody = document.getElementById('bodyModalDetailDenda');
+  if (riwayat.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted">Belum ada catatan denda maupun pembayaran.</td></tr>';
+  } else {
+    tbody.innerHTML = riwayat
+      .map(d => {
+        const isBayar = (parseFloat(d.kredit) || 0) > 0;
+        return `<tr>
+          <td class="text-center">${isoToIndo(d.tgl)}</td>
+          <td class="text-center"><span class="badge ${isBayar ? 'bg-success' : 'bg-danger'}">${isBayar ? 'Pembayaran' : 'Denda'}</span></td>
+          <td>${d.ket || '-'}</td>
+          <td class="text-end text-danger fw-semibold">${d.debit ? fmtRp(d.debit) : '-'}</td>
+          <td class="text-end text-success fw-semibold">${d.kredit ? fmtRp(d.kredit) : '-'}</td>
+          <td class="text-center">
+            <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" title="Hapus entri ini" onclick="hapusItemDenda('${d.id}', '${idNasabah}')">
+              <i class="bi bi-trash"></i>
+            </button>
+          </td>
+        </tr>`;
+      })
+      .join('');
+  }
+
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDetailDenda')).show();
+}
+
+async function hapusItemDenda(idRow, idNasabah) {
+  const konf = await Swal.fire({
+    title: 'Hapus Catatan Ini?',
+    text: 'Data transaksi denda/pembayaran yang dipilih akan dihapus permanen.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#d33',
+    confirmButtonText: 'Ya, Hapus',
+    cancelButtonText: 'Batal'
+  });
+  if (!konf.isConfirmed) return;
+
+  const { error } = await sb.from('denda').delete().eq('id', idRow);
+  if (error) return Swal.fire('Gagal', error.message, 'error');
+
+  await Promise.all([loadInfoDendaTerakhir(), loadRiwayatDenda()]);
+  bukaDetailDenda(idNasabah);
+  if ($('#dendaNasabah').val() === idNasabah) {
+    tampilkanTotalDenda(idNasabah);
+  }
+  Swal.fire({ icon: 'success', title: 'Terhapus', timer: 1100, showConfirmButton: false });
+}
+
+async function downloadRiwayatDenda() {
+  if (!cacheRekapDenda || cacheRekapDenda.length === 0) {
+    return Swal.fire('Info', 'Belum ada data rekap denda untuk dicetak.', 'info');
+  }
+
+  const waktuUnduh = new Date().toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+
+  let gD = 0, gB = 0, gS = 0;
+  const rowsHtml = cacheRekapDenda
+    .map((r, idx) => {
+      gD += r.denda;
+      gB += r.bayar;
+      gS += r.sisa;
+      const bg = idx % 2 === 0 ? '#f8fafc' : '#ffffff';
+      return `
+        <tr style="background-color: ${bg};">
+          <td style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: center;">${idx + 1}</td>
+          <td style="padding: 8px 10px; border: 1px solid #cbd5e1; font-weight: 600;">${r.nama}</td>
+          <td style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: center;">${r.bidang}</td>
+          <td style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: right;">${fmtRp(r.denda)}</td>
+          <td style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: right; color: #15803d;">${fmtRp(r.bayar)}</td>
+          <td style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: ${r.sisa > 0 ? '#dc2626' : '#0f172a'};">${r.sisa > 0 ? fmtRp(r.sisa) : 'Lunas'}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText = [
+    'position: fixed',
+    'left: -9999px',
+    'top: 0',
+    'width: 820px',
+    'background: #ffffff',
+    'padding: 32px 40px',
+    "font-family: 'Plus Jakarta Sans', Arial, sans-serif",
+    'color: #0f172a',
+    'box-sizing: border-box'
+  ].join(';');
+
+  wrapper.innerHTML = `
+    <div style="text-align: center; border-bottom: 3px solid #198754; padding-bottom: 12px; margin-bottom: 18px;">
+      <h2 style="margin: 0 0 4px 0; font-size: 20px; font-weight: 800; color: #0f5132;">REKAPITULASI DENDA ANGGOTA</h2>
+      <div style="font-size: 13px; font-weight: 700; color: #198754;">BANK SAMPAH SAKU HIJAU</div>
+      <div style="font-size: 11px; color: #475569;">Badan Perencanaan Pembangunan, Riset dan Inovasi Daerah Kabupaten Karanganyar</div>
+    </div>
+
+    <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+      <thead>
+        <tr style="background-color: #198754; color: #ffffff;">
+          <th style="padding: 9px; border: 1px solid #146c43; width: 42px;">NO</th>
+          <th style="padding: 9px; border: 1px solid #146c43; text-align: left;">NAMA ANGGOTA</th>
+          <th style="padding: 9px; border: 1px solid #146c43; width: 120px;">BIDANG</th>
+          <th style="padding: 9px; border: 1px solid #146c43; text-align: right; width: 110px;">DENDA</th>
+          <th style="padding: 9px; border: 1px solid #146c43; text-align: right; width: 110px;">BAYAR</th>
+          <th style="padding: 9px; border: 1px solid #146c43; text-align: right; width: 110px;">SISA</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+      <tfoot>
+        <tr style="background-color: #0f172a; color: #fbbf24; font-weight: 800;">
+          <td colspan="3" style="padding: 10px; border: 1px solid #0f172a; text-align: center;">TOTAL KESELURUHAN</td>
+          <td style="padding: 10px; border: 1px solid #0f172a; text-align: right;">${fmtRp(gD)}</td>
+          <td style="padding: 10px; border: 1px solid #0f172a; text-align: right;">${fmtRp(gB)}</td>
+          <td style="padding: 10px; border: 1px solid #0f172a; text-align: right;">${fmtRp(gS)}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <div style="text-align: right; margin-top: 12px; font-size: 10px; font-style: italic; color: #64748b;">
+      Dicetak pada: ${waktuUnduh} WIB
+    </div>
+  `;
+
+  document.body.appendChild(wrapper);
+  try {
+    const canvas = await html2canvas(wrapper, { scale: 2, backgroundColor: '#ffffff' });
+    const imgData = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pdfWidth = 210;
+    const pdfHeight = 297;
+    const margin = 10;
+    const renderW = pdfWidth - margin * 2;
+    const renderH = (canvas.height * renderW) / canvas.width;
+
+    let heightLeft = renderH;
+    let position = margin;
+
+    pdf.addImage(imgData, 'PNG', margin, position, renderW, renderH);
+    heightLeft -= (pdfHeight - margin * 2);
+
+    while (heightLeft > 0) {
+      position = heightLeft - renderH + margin;
+      pdf.addPage();
+      pdf.addImage(imgData, 'PNG', margin, position, renderW, renderH);
+      heightLeft -= (pdfHeight - margin * 2);
+    }
+
+    pdf.save(`Rekap_Denda_SakuHijau_${todayWIB()}.pdf`);
+  } finally {
+    document.body.removeChild(wrapper);
+  }
+}
+  
 // ============================================================
 // 13. PENARIKAN DANA (ITERASI 20 PUTARAN + SISA KE KAS GAS)
 // ============================================================
