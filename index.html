@@ -785,13 +785,13 @@
         <p class="mb-0 small opacity-75 text-white">Portal Pengurus &amp; Nasabah</p>
       </div>
       <div class="card-body p-4">
-        <form onsubmit="event.preventDefault(); auth();">
+        <form id="formLogin" autocomplete="off" onsubmit="event.preventDefault(); auth();">
           <div class="form-floating mb-3">
-            <input type="text" class="form-control rounded-3" id="userInput" placeholder="Username" autocomplete="username" required>
+            <input type="text" class="form-control rounded-3" id="userInput" placeholder="Username" autocomplete="off" required>
             <label><i class="fas fa-user me-2"></i>Username</label>
           </div>
           <div class="form-floating mb-4">
-            <input type="password" class="form-control rounded-3" id="passInput" placeholder="Password" autocomplete="current-password" required>
+            <input type="password" class="form-control rounded-3" id="passInput" placeholder="Password" autocomplete="new-password" required>
             <label><i class="fas fa-key me-2"></i>Password</label>
           </div>
           <div class="d-grid">
@@ -2334,12 +2334,23 @@ function onPublikError(err) {
 // ============================================================
 // 5. AUTH & SESSION (KOMPATIBEL SHA-256 HEX, BASE64 GAS & PLAIN)
 // ============================================================
+function bersihFormLogin() {
+  const form = document.getElementById('formLogin');
+  if (form) form.reset();
+  const uInput = document.getElementById('userInput');
+  const pInput = document.getElementById('passInput');
+  if (uInput) uInput.value = '';
+  if (pInput) pInput.value = '';
+}
+
 function bukaLogin() {
+  bersihFormLogin();
   document.getElementById('loginSection').classList.remove('hidden');
   setTimeout(() => document.getElementById('userInput')?.focus(), 250);
 }
 
 function tutupLogin() {
+  bersihFormLogin();
   document.getElementById('loginSection').classList.add('hidden');
 }
 
@@ -2405,6 +2416,7 @@ async function auth() {
       expiresAt: Date.now() + (30 * 60 * 1000)
     };
     localStorage.setItem('sesiSakuHijau', JSON.stringify(res));
+    bersihFormLogin();
     aplikasiLogin(res, true);
     Swal.fire({ icon: 'success', title: 'Berhasil Login', text: 'Selamat datang, ' + res.nama, timer: 1400, showConfirmButton: false });
   } catch (err) {
@@ -2445,16 +2457,46 @@ function aplikasiLogin(res, isFreshLogin = false) {
 }
 
 function logout() {
-  localStorage.removeItem('sesiSakuHijau');
-  localStorage.removeItem('menuAktifSakuHijau');
-  session = {};
-  document.getElementById('appSection').classList.add('hidden');
-  document.getElementById('halamanPublik').classList.remove('hidden');
-  const btnMasuk = document.getElementById('btnMasukAdmin');
-  if (btnMasuk) btnMasuk.style.display = 'block';
-  loadDataPublik();
-}
+  Swal.fire({
+    title: 'Keluar dari Sistem?',
+    text: 'Sesi Anda akan diakhiri dan kembali ke halaman publik.',
+    icon: 'question',
+    showCancelButton: true,
+    confirmButtonColor: '#dc3545',
+    cancelButtonColor: '#6c757d',
+    confirmButtonText: 'Ya, Keluar',
+    cancelButtonText: 'Batal',
+    reverseButtons: true
+  }).then((result) => {
+    if (!result.isConfirmed) return;
 
+    localStorage.removeItem('sesiSakuHijau');
+    localStorage.removeItem('menuAktifSakuHijau');
+    session = {};
+
+    // Kosongkan form login agar tidak ada sisa username/password
+    bersihFormLogin();
+
+    // Tutup sidebar mobile jika sedang terbuka
+    document.getElementById('sidebar')?.classList.remove('show');
+    document.getElementById('sidebarOverlay')?.classList.remove('show');
+
+    document.getElementById('appSection').classList.add('hidden');
+    document.getElementById('halamanPublik').classList.remove('hidden');
+    const btnMasuk = document.getElementById('btnMasukAdmin');
+    if (btnMasuk) btnMasuk.style.display = 'block';
+
+    loadDataPublik();
+
+    Swal.fire({
+      icon: 'success',
+      title: 'Berhasil Keluar',
+      text: 'Anda telah keluar dari portal.',
+      timer: 1300,
+      showConfirmButton: false
+    });
+  });
+}
 // ============================================================
 // 6. NAVIGASI & RESPONSIVE SIDEBAR
 // ============================================================
