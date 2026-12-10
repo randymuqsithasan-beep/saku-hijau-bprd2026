@@ -3268,6 +3268,7 @@ async function loadLaporanJual() {
     }
 
     const isNasabah = ((session.role || '').toLowerCase() === 'nasabah');
+    const tbody = document.getElementById(isNasabah ? 'tableJualNasabahBody' : 'tableJualBody');
     const elTgl = document.getElementById(isNasabah ? 'cariTglJualNasabah' : 'cariTglJual');
     if (elTgl && !elTgl.value) elTgl.value = cacheDataJual[0].tgl_jual;
     jalankanFilterJual();
@@ -3420,7 +3421,7 @@ async function muatFotoNota(tglISO) {
   listFoto.innerHTML = cocok.map(n => `
     <div class="card shadow-sm border-0" style="max-width: 520px; width: 100%;">
       <div class="card-body p-3">
-        <img src="${n.image_data_url}" class="img-fluid rounded mb-2" style="cursor: zoom-in;" onclick="window.open('${n.image_data_url}')">
+        <img src="${n.image_data_url}" class="img-fluid rounded mb-2" style="cursor: zoom-in;" onclick="Swal.fire({ imageUrl: this.src, text: '${String(n.keterangan || '').replace(/'/g, "\\'")}', width: 720, showConfirmButton: false, showCloseButton: true })">
         <div class="small text-muted">Tanggal Nota: <b>${isoToIndo(n.tanggal)}</b></div>
         <div class="fw-semibold">${n.keterangan}</div>
       </div>
@@ -4048,7 +4049,7 @@ function renderTabunganPage(saldoBersihOverride, showAllRows = false) {
 }
 
 async function downloadTabunganPDF() {
-  const el = document.getElementById('areaKartuTabungan') || document.querySelector('.kartu-tabungan');
+  const el = document.getElementById('areaKopTabungan');
   if (!el) return;
 
   Swal.fire({
@@ -4058,14 +4059,28 @@ async function downloadTabunganPDF() {
     didOpen: () => Swal.showLoading()
   });
 
+  // Simpan style asli & tampilkan seluruh baris setoran sementara untuk dicetak
+  const origWidth = el.style.width;
+  const origMaxWidth = el.style.maxWidth;
+  const tableWrapper = el.querySelector('div[style*="overflow-x"]');
+  const origOverflow = tableWrapper ? tableWrapper.style.overflowX : '';
+
   try {
+    renderTabunganPage(saldoBersihTabungan, true);
+    el.style.width = '800px';
+    el.style.maxWidth = '800px';
+    if (tableWrapper) tableWrapper.style.overflowX = 'visible';
+
+    // Beri jeda 1 frame agar browser selesai merender seluruh baris & lebar 800px
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 60)));
+
     const scale = 2;
     const rootRect = el.getBoundingClientRect();
 
-    // 1. Ukur posisi header tabel (<thead>) dan setiap baris transaksi (<tbody> tr)
+    // 1. Ukur posisi header tabel (<thead>) dan setiap baris transaksi (#tableNasabahBody tr)
     const thead = el.querySelector('thead');
     const theadRect = thead ? thead.getBoundingClientRect() : null;
-    const rows = Array.from(el.querySelectorAll('tbody tr'));
+    const rows = Array.from(el.querySelectorAll('#tableNasabahBody tr'));
     const rowBottomsPx = rows.map(tr => Math.round((tr.getBoundingClientRect().bottom - rootRect.top) * scale));
 
     // 2. Render seluruh kartu tabungan ke canvas
@@ -4081,7 +4096,7 @@ async function downloadTabunganPDF() {
     const H = canvas.height;
     if (!rowBottomsPx.includes(H)) rowBottomsPx.push(H);
 
-    // 3. Ekstrak potongan gambar <thead> (beserta margin & border kiri-kanan kartu)
+    // 3. Ekstrak potongan gambar <thead> (beserta background kuning & border luar kartu)
     let theadCanvas = null;
     let theadHeightPx = 0;
     if (theadRect) {
@@ -4155,7 +4170,7 @@ async function downloadTabunganPDF() {
       pageIndex++;
     }
 
-    const namaNasabah = (document.getElementById('cardNamaNasabah')?.textContent || 'Nasabah')
+    const namaNasabah = (document.getElementById('nasNama')?.textContent || session.nama || 'Nasabah')
       .trim()
       .replace(/[^a-zA-Z0-9_-]+/g, '_');
     pdf.save(`Kartu_Tabungan_${namaNasabah}.pdf`);
@@ -4163,8 +4178,15 @@ async function downloadTabunganPDF() {
   } catch (err) {
     console.error(err);
     Swal.fire('Gagal', 'Terjadi kesalahan saat membuat PDF kartu tabungan.', 'error');
+  } finally {
+    // Kembalikan tampilan layar ke mode normal & paginasi 20 baris
+    el.style.width = origWidth;
+    el.style.maxWidth = origMaxWidth;
+    if (tableWrapper) tableWrapper.style.overflowX = origOverflow;
+    renderTabunganPage(saldoBersihTabungan, false);
   }
 }
+  
 // ============================================================
 // 16. DROPDOWN SELECT2 & STARTUP
 // ============================================================
