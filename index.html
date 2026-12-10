@@ -4214,11 +4214,40 @@ async function hapusItemDenda(idRow, idNasabah) {
   Swal.fire({ icon: 'success', title: 'Terhapus', timer: 1100, showConfirmButton: false });
 }
 
+function formatTanggalBulanTahun(isoDate) {
+  const clean = normDate(isoDate);
+  if (!clean) return '';
+  const bulanIndo = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+  const [y, m, d] = clean.split('-').map(Number);
+  if (!y || !m || !d) return clean;
+  return `${String(d).padStart(2, '0')} ${bulanIndo[m - 1]} ${y}`;
+}
+
 async function downloadRiwayatDenda() {
   const filtered = urutkanGrupBidangAbjad(getFilteredRekapDenda());
   if (!filtered || filtered.length === 0) {
     return Swal.fire('Info', 'Belum ada data rekap denda untuk dicetak.', 'info');
   }
+
+  // Ambil rentang periode otomatis (dari tanggal paling awal s.d. tanggal paling akhir)
+  const daftarMulai = (cacheSemuaDenda || [])
+    .map(d => normDate(d.mulai || d.tgl))
+    .filter(Boolean)
+    .sort();
+  const daftarSampai = (cacheSemuaDenda || [])
+    .map(d => normDate(d.sampai || d.tgl))
+    .filter(Boolean)
+    .sort();
+
+  const tglDari = daftarMulai.length > 0 ? formatTanggalBulanTahun(daftarMulai[0]) : '';
+  const tglSampai = daftarSampai.length > 0 ? formatTanggalBulanTahun(daftarSampai[daftarSampai.length - 1]) : '';
+  const teksPeriode =
+    tglDari && tglSampai
+      ? `Periode: ${tglDari} s.d. ${tglSampai}`
+      : `Periode: ${formatTanggalBulanTahun(todayWIB())}`;
 
   const waktuUnduh = new Date().toLocaleString('id-ID', {
     timeZone: 'Asia/Jakarta',
@@ -4268,6 +4297,7 @@ async function downloadRiwayatDenda() {
       <h2 style="margin: 0 0 2px 0; font-size: 16px; font-weight: 800; color: #0f5132;">REKAPITULASI DENDA ANGGOTA (PER BIDANG)</h2>
       <div style="font-size: 12px; font-weight: 700; color: #198754;">BANK SAMPAH SAKU HIJAU</div>
       <div style="font-size: 10px; color: #475569;">Badan Perencanaan Pembangunan, Riset dan Inovasi Daerah Kabupaten Karanganyar</div>
+      <div style="margin-top: 4px; font-size: 10.5px; font-weight: 700; color: #0f172a;">${teksPeriode}</div>
     </div>
 
     <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
@@ -4310,7 +4340,6 @@ async function downloadRiwayatDenda() {
     const maxW = pdfWidth - margin * 2;
     const maxH = pdfHeight - margin * 2;
 
-    // Skala otomatis agar seluruh tabel pas dalam 1 halaman A4
     const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
     const renderW = canvas.width * ratio;
     const renderH = canvas.height * ratio;
@@ -4322,8 +4351,7 @@ async function downloadRiwayatDenda() {
   } finally {
     document.body.removeChild(wrapper);
   }
-}
-  
+}  
 // ============================================================
 // 13. PENARIKAN DANA (ITERASI 20 PUTARAN + SISA KE KAS GAS)
 // ============================================================
