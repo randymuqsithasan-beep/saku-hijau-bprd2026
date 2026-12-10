@@ -4055,7 +4055,7 @@ function renderTabunganPage(saldoBersihOverride, showAllRows = false) {
     const sudahVerif = (parseFloat(r[5]) || 0) > 0;
     const warnaNilai = sudahVerif ? '#198754' : '#6c757d';
     const badgeStatus = sudahVerif
-      ? '<span class="badge bg-success badge-verif" title="TerJual" style="font-size: 0.7rem;">✔<span class="verif-text"> Terverifikasi</span></span>'
+      ? '<span class="badge bg-success badge-verif" title="TerJual" style="font-size: 0.7rem;">✔<span class="verif-text"> Terjual</span></span>'
       : '<span class="text-muted small" title="Diproses"><span class="proses-icon">⏳</span><i class="proses-text">Diproses</i></span>';
 
     return `<tr>
