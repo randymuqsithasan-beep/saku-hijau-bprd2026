@@ -3173,7 +3173,7 @@ async function prosesImportCSV() {
 async function loadRiwayatSetoran() {
   const tbody = document.getElementById('bodyTabelBank');
   if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4">Memuat riwayat dari Supabase...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4">Memuat riwayat...</td></tr>';
 
   try {
     const data = await fetchAllRows('tabungan', 'id', false);
