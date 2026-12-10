@@ -1374,7 +1374,7 @@
       <!-- REKAPITULASI DENDA SELURUH ANGGOTA -->
       <div id="rekapUmumSection" class="card shadow-sm">
         <div class="card-header bg-warning text-dark fw-bold small d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <span><i class="bi bi-people-fill me-1"></i> REKAPITULASI DENDA SELURUH ANGGOTA</span>
+          <span><i class="bi bi-people-fill me-1"></i> REKAPITULASI DENDA SELURUH ANGGOTA (PER BIDANG)</span>
           <button id="btnDownloadDendaPDF" class="btn btn-sm btn-danger py-1 px-2 fw-semibold" onclick="downloadRiwayatDenda()">
             <i class="bi bi-file-earmark-pdf me-1"></i> Cetak PDF
           </button>
@@ -1383,20 +1383,25 @@
         <!-- BAR FILTER & PENCARIAN -->
         <div class="p-2 p-md-3 bg-light border-bottom">
           <div class="row g-2">
-            <div class="col-12 col-md-6">
+            <div class="col-12 col-md-4">
               <div class="input-group input-group-sm">
                 <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                <input type="text" id="filterCariDenda" class="form-control" placeholder="Cari nama anggota atau bidang..." oninput="renderTabelRekapDenda()">
+                <input type="text" id="filterCariDenda" class="form-control" placeholder="Cari nama anggota..." oninput="renderTabelRekapDenda()">
               </div>
             </div>
-            <div class="col-8 col-md-4">
+            <div class="col-6 col-md-3">
+              <select id="filterBidangDenda" class="form-select form-select-sm" onchange="renderTabelRekapDenda()">
+                <option value="all">Semua Bidang</option>
+              </select>
+            </div>
+            <div class="col-6 col-md-3">
               <select id="filterStatusDenda" class="form-select form-select-sm" onchange="renderTabelRekapDenda()">
-                <option value="all">Semua Status Anggota</option>
+                <option value="all">Semua Status</option>
                 <option value="tunggakan">Ada Tunggakan (Sisa &gt; 0)</option>
                 <option value="lunas">Lunas / Tanpa Denda (Rp 0)</option>
               </select>
             </div>
-            <div class="col-4 col-md-2">
+            <div class="col-12 col-md-2">
               <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="resetFilterDenda()">
                 <i class="bi bi-arrow-clockwise"></i> Reset
               </button>
@@ -1414,7 +1419,7 @@
                 <th>DENDA</th>
                 <th>BAYAR</th>
                 <th>SISA</th>
-                <th id="thAksiDenda" style="width: 115px;">AKSI</th>
+                <th id="thAksiDenda" style="width: 155px;">AKSI</th>
               </tr>
             </thead>
             <tbody id="tabelRiwayatDendaBody"></tbody>
@@ -1719,7 +1724,6 @@
         </div>
       </div>
 
-      
       <div class="modal-footer border-0">
         <button class="btn btn-light" data-bs-dismiss="modal">Batal</button>
         <button class="btn btn-primary fw-bold px-4" id="btnProsesImportCSV" onclick="prosesImportCSV()" disabled>
@@ -1728,9 +1732,9 @@
       </div>
     </div>
   </div>
+</div>
 
-
-  <!-- ==================== MODAL RINCIAN DENDA NASABAH (ADMIN) ==================== -->
+<!-- ==================== MODAL RINCIAN DENDA NASABAH (ADMIN) ==================== -->
 <div class="modal fade" id="modalDetailDenda" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content rounded-4 border-0 shadow">
@@ -1784,7 +1788,6 @@
       </div>
     </div>
   </div>
-</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
