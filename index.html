@@ -1313,10 +1313,12 @@
       </div>
 
       <div id="rekapUmumSection" class="card">
-        <div class="card-header bg-warning text-dark fw-bold small d-flex justify-content-between align-items-center">
-          <span><i class="bi bi-people-fill me-1"></i> REKAPITULASI DENDA SELURUH ANGGOTA</span>
-          <button class="btn btn-sm btn-danger py-0 px-2" onclick="downloadRiwayatDenda()"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
-        </div>
+      <div class="card-header bg-warning text-dark fw-bold small d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-people-fill me-1"></i> REKAPITULASI DENDA SELURUH ANGGOTA</span>
+        <button id="btnDownloadDendaPDF" class="btn btn-sm btn-danger py-0 px-2" onclick="downloadRiwayatDenda()">
+          <i class="bi bi-file-earmark-pdf"></i> PDF
+        </button>
+      </div>
         <div class="table-responsive">
           <table class="table table-sm table-hover m-0">
             <thead class="table-light text-center">
@@ -1368,8 +1370,8 @@
       <div id="areaKopTabungan" style="width: 100%; max-width: 850px; margin: 10px auto; padding: clamp(12px, 3vw, 25px); background-color: #FFCC80 !important; color: black; font-family: 'Arial', sans-serif; border: 2px solid black;">
         <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid black; padding-bottom: 10px; margin-bottom: 15px; gap: 6px;">
           <div style="display: flex; gap: 4px; flex-shrink: 0;">
-            <img src="https://lh3.googleusercontent.com/d/1H9ZJysfnlIjjlVLQRAXVmljGyhlnP36I" style="width: clamp(34px, 7vw, 55px); height: auto;">
-            <img src="https://lh3.googleusercontent.com/d/1tukG0fnO0QEbCcXTHWDSu2zxTQjTrfWL" style="width: clamp(34px, 7vw, 55px); height: auto;">
+            <img crossorigin="anonymous" src="https://lh3.googleusercontent.com/d/1H9ZJysfnlIjjlVLQRAXVmljGyhlnP36I" style="width: clamp(34px, 7vw, 55px); height: auto;">
+            <img crossorigin="anonymous" src="https://lh3.googleusercontent.com/d/1tukG0fnO0QEbCcXTHWDSu2zxTQjTrfWL" style="width: clamp(34px, 7vw, 55px); height: auto;">
           </div>
           <div style="flex-grow: 1; text-align: center;">
             <h2 style="margin: 0; font-size: clamp(12px, 3.5vw, 18px); font-weight: bold;">KARTU TABUNGAN</h2>
@@ -1378,7 +1380,7 @@
             <p style="margin: 2px 0 0 0; font-size: clamp(6px, 1.8vw, 9px);">Jl. Majapahit, Kompleks Perkantoran Cangakan, Karanganyar</p>
           </div>
           <div style="flex-shrink: 0;">
-            <img src="https://lh3.googleusercontent.com/d/10CQxR-RLfHN5bbH0j5RlPy5f2ZlarU2u" style="width: clamp(34px, 7vw, 50px); height: auto;">
+            <img crossorigin="anonymous" src="https://lh3.googleusercontent.com/d/10CQxR-RLfHN5bbH0j5RlPy5f2ZlarU2u" style="width: clamp(34px, 7vw, 50px); height: auto;">
           </div>
         </div>
 
@@ -2342,11 +2344,12 @@ function showPage(pageId) {
     document.getElementById('profUser').value = session.username || '';
   }
   if (pageId === 'denda') {
-    document.getElementById('adminDendaSection').classList.toggle('hidden', isNasabah);
-    document.getElementById('nasabahDendaSection').classList.toggle('hidden', !isNasabah);
-    if (!isNasabah) { loadInfoDendaTerakhir(); loadRiwayatDenda(); }
-    else { loadRiwayatDendaNasabah(); loadRiwayatDenda(); }
-  }
+  document.getElementById('adminDendaSection').classList.toggle('hidden', isNasabah);
+  document.getElementById('nasabahDendaSection').classList.toggle('hidden', !isNasabah);
+  document.getElementById('btnDownloadDendaPDF')?.classList.toggle('hidden', isNasabah);
+  if (!isNasabah) { loadInfoDendaTerakhir(); loadRiwayatDenda(); }
+  else { loadRiwayatDendaNasabah(); loadRiwayatDenda(); }
+}
 
   const sidebar = document.getElementById('sidebar');
   if (window.innerWidth <= 768 && sidebar?.classList.contains('show')) {
@@ -3313,7 +3316,13 @@ function jalankanFilterJual() {
     </tr>`;
   }
 
-  if (tglCari) muatFotoNota(tglCari);
+  if (tglCari) {
+  muatFotoNota(tglCari);
+} else {
+  const container = document.getElementById('containerBuktiFoto');
+  const listFoto = document.getElementById(isNasabah ? 'listFotoNasabah' : 'listFotoFilter');
+  if (container) container.style.display = 'none';
+  if (listFoto) listFoto.innerHTML = '';
 }
 
 function resetFilterJual() {
@@ -4005,14 +4014,22 @@ function renderTabunganPage(saldoBersihOverride, showAllRows = false) {
   const startIndex = showAllRows ? 0 : (currentPage - 1) * rowsPerPage;
   const pageData = showAllRows ? semuaDataTabungan : semuaDataTabungan.slice(startIndex, startIndex + rowsPerPage);
 
-  tbody.innerHTML = pageData.map((r, i) => `<tr>
-    <td style="border: 1px solid black; text-align: center;">${startIndex + i + 1}</td>
-    <td style="border: 1px solid black; text-align: center;">${r[0]}</td>
-    <td style="border: 1px solid black; text-align: left; padding-left: 6px;">${r[3]}</td>
-    <td style="border: 1px solid black; text-align: center;">${Number(r[4]).toFixed(2)} Kg</td>
-    <td style="border: 1px solid black; text-align: right; padding-right: 6px;">${fmtRp(r[6])}</td>
-    <td style="border: 1px solid black; text-align: center;">${r[5] > 0 ? '<span class="badge bg-success">Terverifikasi</span>' : '<span class="text-muted small">Diproses</span>'}</td>
-  </tr>`).join('');
+  tbody.innerHTML = pageData.map((r, i) => {
+    const sudahVerif = (parseFloat(r[5]) || 0) > 0;
+    const warnaNilai = sudahVerif ? '#198754' : '#6c757d';
+    const badgeStatus = sudahVerif
+      ? '<span class="badge bg-success" style="font-size: 0.7rem;">✔ Terverifikasi</span>'
+      : '<span class="text-muted small"><i>Diproses</i></span>';
+
+    return `<tr>
+      <td style="border: 1px solid black; text-align: center;">${startIndex + i + 1}</td>
+      <td style="border: 1px solid black; text-align: center;">${r[0]}</td>
+      <td style="border: 1px solid black; text-align: left; padding-left: 6px;">${r[3]}</td>
+      <td style="border: 1px solid black; text-align: center;">${Number(r[4]).toFixed(2)} Kg</td>
+      <td style="border: 1px solid black; text-align: right; padding-right: 6px; color: ${warnaNilai};">${fmtRp(r[6])}</td>
+      <td style="border: 1px solid black; text-align: center;">${badgeStatus}</td>
+    </tr>`;
+  }).join('');
 
   if (pagDiv) {
     if (!showAllRows && totalPages > 1) {
@@ -4030,17 +4047,124 @@ function renderTabunganPage(saldoBersihOverride, showAllRows = false) {
   }
 }
 
-function downloadTabunganPDF() {
-  renderTabunganPage(saldoBersihTabungan, true);
+async function downloadTabunganPDF() {
   const area = document.getElementById('areaKopTabungan');
-  html2canvas(area, { scale: 2, backgroundColor: '#FFCC80' }).then(canvas => {
+  if (!area) return;
+
+  Swal.fire({
+    title: 'Menyiapkan Kartu Tabungan PDF...',
+    allowOutsideClick: false,
+    didOpen: () => Swal.showLoading()
+  });
+
+  // 1. Render semua baris transaksi (tanpa paginasi)
+  renderTabunganPage(saldoBersihTabungan, true);
+
+  // 2. Paksa lebar 850px sementara agar hasil cetak dari HP maupun laptop identik
+  const styleAsli = {
+    width: area.style.width,
+    maxWidth: area.style.maxWidth,
+    margin: area.style.margin
+  };
+  area.style.width = '850px';
+  area.style.maxWidth = 'none';
+  area.style.margin = '0';
+
+  try {
+    // Beri jeda singkat agar DOM selesai me-render seluruh baris
+    await new Promise(resolve => setTimeout(resolve, 120));
+
+    // Hitung titik potong antar-baris (tr) agar pemotongan halaman tidak membelah teks
+    const areaRect = area.getBoundingClientRect();
+    const totalHeightDOM = area.offsetHeight;
+    const trElements = Array.from(area.querySelectorAll('#tableNasabahBody tr, tfoot tr'));
+    const rowBottoms = trElements
+      .map(tr => tr.getBoundingClientRect().bottom - areaRect.top)
+      .filter(pos => pos > 0 && pos <= totalHeightDOM);
+
+    const scale = 2;
+    const canvas = await html2canvas(area, {
+      scale,
+      useCORS: true,
+      backgroundColor: '#FFCC80',
+      width: 850,
+      windowWidth: 850,
+      logging: false
+    });
+
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF('p', 'mm', 'a4');
-    const w = pdf.internal.pageSize.getWidth();
-    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 10, w, (canvas.height * w) / canvas.width);
-    pdf.save(`Kartu_Tabungan_${session.nama || 'Nasabah'}.pdf`);
+    const pageWidthMM = pdf.internal.pageSize.getWidth();   // 210 mm
+    const pageHeightMM = pdf.internal.pageSize.getHeight(); // 297 mm
+    const marginX = 8;
+    const marginY = 10;
+    const usableWidthMM = pageWidthMM - marginX * 2;
+    const usableHeightMM = pageHeightMM - marginY * 2;
+
+    // Tinggi maksimal 1 halaman A4 dalam satuan pixel DOM (berdasarkan lebar 850px)
+    const maxPageHeightDOM = (850 * usableHeightMM) / usableWidthMM;
+
+    // Susun titik potong tiap halaman tepat di garis batas bawah <tr>
+    const cutPointsDOM = [0];
+    let currentStartDOM = 0;
+
+    while (currentStartDOM + maxPageHeightDOM < totalHeightDOM) {
+      const targetMaxDOM = currentStartDOM + maxPageHeightDOM;
+      // Cari batas bawah baris terakhir yang masih muat di halaman ini
+      const validBottoms = rowBottoms.filter(b => b > currentStartDOM + 80 && b <= targetMaxDOM);
+      const nextCutDOM = validBottoms.length > 0
+        ? validBottoms[validBottoms.length - 1]
+        : targetMaxDOM;
+
+      cutPointsDOM.push(nextCutDOM);
+      currentStartDOM = nextCutDOM;
+    }
+    cutPointsDOM.push(totalHeightDOM);
+
+    // Render setiap potongan ke halaman PDF
+    for (let i = 0; i < cutPointsDOM.length - 1; i++) {
+      if (i > 0) pdf.addPage();
+
+      const startDOM = cutPointsDOM[i];
+      const endDOM = cutPointsDOM[i + 1];
+      const sliceHeightDOM = endDOM - startDOM;
+
+      const sy = Math.round(startDOM * scale);
+      const sHeight = Math.round(sliceHeightDOM * scale);
+      if (sHeight <= 0) continue;
+
+      const pageCanvas = document.createElement('canvas');
+      pageCanvas.width = canvas.width;
+      pageCanvas.height = sHeight;
+
+      const ctx = pageCanvas.getContext('2d');
+      ctx.fillStyle = '#FFCC80';
+      ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+      ctx.drawImage(canvas, 0, sy, canvas.width, sHeight, 0, 0, canvas.width, sHeight);
+
+      const renderHeightMM = (sliceHeightDOM * usableWidthMM) / 850;
+      pdf.addImage(
+        pageCanvas.toDataURL('image/png'),
+        'PNG',
+        marginX,
+        marginY,
+        usableWidthMM,
+        renderHeightMM
+      );
+    }
+
+    const namaFile = (session.nama || 'Nasabah').trim().replace(/\s+/g, '_');
+    pdf.save(`Kartu_Tabungan_${namaFile}.pdf`);
+    Swal.close();
+  } catch (err) {
+    Swal.fire('Gagal', 'Terjadi kesalahan saat membuat PDF: ' + err.message, 'error');
+  } finally {
+    // 3. Kembalikan tampilan layar dan paginasi ke kondisi semula
+    area.style.width = styleAsli.width;
+    area.style.maxWidth = styleAsli.maxWidth;
+    area.style.margin = styleAsli.margin;
     renderTabunganPage(saldoBersihTabungan, false);
-  });
+  }
 }
 
 // ============================================================
