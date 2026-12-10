@@ -567,6 +567,33 @@
     #areaKopTabungan table { border-collapse: collapse !important; width: 100% !important; background-color: transparent !important; }
     #areaKopTabungan th, #areaKopTabungan td { padding: 6px 4px !important; box-sizing: border-box; vertical-align: middle; }
 
+    .label-mobile, .proses-icon { display: none; }
+
+    @media (max-width: 768px) {
+      #areaKopTabungan:not(.printing-pdf) .label-desktop,
+      #areaKopTabungan:not(.printing-pdf) .verif-text,
+      #areaKopTabungan:not(.printing-pdf) .proses-text {
+        display: none !important;
+      }
+      #areaKopTabungan:not(.printing-pdf) .label-mobile,
+      #areaKopTabungan:not(.printing-pdf) .proses-icon {
+        display: inline !important;
+      }
+      #areaKopTabungan:not(.printing-pdf) th {
+        width: auto !important;
+        font-size: 10px !important;
+        padding: 6px 3px !important;
+      }
+      #areaKopTabungan:not(.printing-pdf) td {
+        font-size: 10.5px !important;
+        padding: 6px 3px !important;
+      }
+      #areaKopTabungan:not(.printing-pdf) .badge-verif {
+        padding: 4px 6px !important;
+        font-size: 0.72rem !important;
+      }
+    }
+    
     @media print {
       body { background: white !important; }
       .glass-card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; background: white !important; }
@@ -1400,7 +1427,10 @@
                 <th style="border: 1px solid black; padding: 8px; text-align: left;">JENIS SAMPAH</th>
                 <th style="border: 1px solid black; width: 75px; padding: 8px; text-align: center;">BERAT</th>
                 <th style="border: 1px solid black; width: 110px; padding: 8px; text-align: right;">NILAI (Rp)</th>
-                <th style="border: 1px solid black; width: 115px; padding: 8px; text-align: center;">STATUS</th>
+                <th style="border: 1px solid black; width: 115px; padding: 8px; text-align: center;">
+                  <span class="label-desktop">STATUS</span>
+                  <span class="label-mobile">STS</span>
+                </th>
               </tr>
             </thead>
             <tbody id="tableNasabahBody" style="font-size: 12px; font-weight: bold;"></tbody>
@@ -4025,8 +4055,8 @@ function renderTabunganPage(saldoBersihOverride, showAllRows = false) {
     const sudahVerif = (parseFloat(r[5]) || 0) > 0;
     const warnaNilai = sudahVerif ? '#198754' : '#6c757d';
     const badgeStatus = sudahVerif
-      ? '<span class="badge bg-success" style="font-size: 0.7rem;">✔ Terverifikasi</span>'
-      : '<span class="text-muted small"><i>Diproses</i></span>';
+      ? '<span class="badge bg-success badge-verif" title="TerJual" style="font-size: 0.7rem;">✔<span class="verif-text"> Terverifikasi</span></span>'
+      : '<span class="text-muted small" title="Diproses"><span class="proses-icon">⏳</span><i class="proses-text">Diproses</i></span>';
 
     return `<tr>
       <td style="border: 1px solid black; text-align: center;">${startIndex + i + 1}</td>
@@ -4072,6 +4102,7 @@ async function downloadTabunganPDF() {
   const origOverflow = tableWrapper ? tableWrapper.style.overflowX : '';
 
   try {
+    el.classList.add('printing-pdf');
     renderTabunganPage(saldoBersihTabungan, true);
     el.style.width = '800px';
     el.style.maxWidth = '800px';
@@ -4185,7 +4216,7 @@ async function downloadTabunganPDF() {
     console.error(err);
     Swal.fire('Gagal', 'Terjadi kesalahan saat membuat PDF kartu tabungan.', 'error');
   } finally {
-    // Kembalikan tampilan layar ke mode normal & paginasi 20 baris
+    el.classList.remove('printing-pdf');
     el.style.width = origWidth;
     el.style.maxWidth = origMaxWidth;
     if (tableWrapper) tableWrapper.style.overflowX = origOverflow;
