@@ -1286,37 +1286,68 @@
     <div id="page-denda" class="page hidden">
       <div id="adminDendaSection" class="hidden">
         <div class="row g-3 mb-4">
+          <!-- KARTU 1: CEK DENDA OTOMATIS -->
           <div class="col-12 col-md-6">
-            <div class="card h-100 border-danger">
+            <div class="card h-100 border-danger shadow-sm">
               <div class="card-body">
-                <h6 class="fw-bold text-danger"><i class="bi bi-robot"></i> Cek Denda Otomatis (Rp 5.000/Minggu)</h6>
-                <div id="infoDendaTerakhir" class="alert alert-warning py-2 px-3 mb-2 small d-flex justify-content-between align-items-start">
+                <h6 class="fw-bold text-danger mb-2">
+                  <i class="bi bi-robot me-1"></i> Cek Denda Otomatis (Rp 5.000/Minggu)
+                </h6>
+                <div id="infoDendaTerakhir" class="alert alert-warning py-2 px-3 mb-3 small d-flex justify-content-between align-items-center gap-2">
                   <div id="infoDendaText" class="flex-grow-1">Memuat info periode denda terakhir...</div>
-                  <button type="button" id="btnBatalkanDenda" class="btn btn-sm btn-outline-danger ms-2 d-none" onclick="batalkanDendaPeriode()">
+                  <button type="button" id="btnBatalkanDenda" class="btn btn-sm btn-outline-danger d-none flex-shrink-0" onclick="batalkanDendaPeriode()" title="Batalkan denda periode terakhir">
                     <i class="bi bi-trash"></i> Batalkan
                   </button>
                 </div>
-                <div class="row g-2">
-                  <div class="col-5"><input type="date" id="tglDendaMulai" class="form-control form-control-sm"></div>
-                  <div class="col-5"><input type="date" id="tglDendaSampai" class="form-control form-control-sm"></div>
-                  <div class="col-2"><button class="btn btn-sm btn-danger w-100 fw-bold" onclick="jalankanDendaOtomatis()">Cek</button></div>
+                <div class="row g-2 align-items-end">
+                  <div class="col-5">
+                    <label class="form-label small fw-bold text-muted mb-1">Dari Tanggal</label>
+                    <input type="date" id="tglDendaMulai" class="form-control form-control-sm">
+                  </div>
+                  <div class="col-5">
+                    <label class="form-label small fw-bold text-muted mb-1">Sampai Tanggal</label>
+                    <input type="date" id="tglDendaSampai" class="form-control form-control-sm">
+                  </div>
+                  <div class="col-2">
+                    <button type="button" id="btnCekDenda" class="btn btn-sm btn-danger w-100 fw-bold" onclick="jalankanDendaOtomatis()">
+                      Cek
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
+
+          <!-- KARTU 2: INPUT BAYAR DENDA -->
           <div class="col-12 col-md-6">
-            <div class="card h-100 border-success">
+            <div class="card h-100 border-success shadow-sm">
               <div class="card-body">
-                <h6 class="fw-bold text-success"><i class="bi bi-cash-coin"></i> Input Bayar Denda</h6>
-                <div class="mb-2"><select id="dendaNasabah"></select></div>
-                <div class="mb-2 p-2 bg-light border rounded d-flex justify-content-between align-items-center">
-                  <span class="text-muted small">Sisa Denda:</span>
-                  <span id="infoTotalDenda" class="fw-bold text-danger">Rp 0</span>
+                <h6 class="fw-bold text-success mb-2">
+                  <i class="bi bi-cash-coin me-1"></i> Input Bayar Denda
+                </h6>
+                <div class="mb-2">
+                  <select id="dendaNasabah"></select>
                 </div>
-                <div class="input-group input-group-sm">
-                  <span class="input-group-text">Rp</span>
-                  <input type="number" id="dendaNominal" class="form-control" placeholder="Nominal bayar" min="0">
-                  <button class="btn btn-success fw-bold" type="button" onclick="submitBayarDenda()">Simpan</button>
+                <div class="mb-2 p-2 bg-light border rounded d-flex justify-content-between align-items-center">
+                  <div>
+                    <span class="text-muted small">Sisa Denda: </span>
+                    <span id="infoTotalDenda" class="fw-bold text-danger">Rp 0</span>
+                  </div>
+                  <button type="button" id="btnIsiLunasDenda" class="btn btn-sm btn-outline-success py-0 px-2 d-none" style="font-size: 0.78rem;" onclick="isiNominalLunasDenda()">
+                    Bayar Lunas
+                  </button>
+                </div>
+                <div class="row g-2">
+                  <div class="col-5">
+                    <input type="date" id="tglBayarDenda" class="form-control form-control-sm" title="Tanggal Pembayaran">
+                  </div>
+                  <div class="col-7">
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text">Rp</span>
+                      <input type="number" id="dendaNominal" class="form-control" placeholder="Nominal bayar" min="0">
+                      <button class="btn btn-success fw-bold" type="button" id="btnSimpanBayarDenda" onclick="submitBayarDenda()">Simpan</button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1324,6 +1355,7 @@
         </div>
       </div>
 
+      <!-- SECTION ROLE NASABAH -->
       <div id="nasabahDendaSection" class="hidden">
         <div id="statusSisaDenda" class="mb-3 text-center"></div>
         <div class="card mb-4">
@@ -1339,32 +1371,67 @@
         </div>
       </div>
 
-      <div id="rekapUmumSection" class="card">
-      <div class="card-header bg-warning text-dark fw-bold small d-flex justify-content-between align-items-center">
-        <span><i class="bi bi-people-fill me-1"></i> REKAPITULASI DENDA SELURUH ANGGOTA</span>
-        <button id="btnDownloadDendaPDF" class="btn btn-sm btn-danger py-0 px-2" onclick="downloadRiwayatDenda()">
-          <i class="bi bi-file-earmark-pdf"></i> PDF
-        </button>
-      </div>
+      <!-- REKAPITULASI DENDA SELURUH ANGGOTA -->
+      <div id="rekapUmumSection" class="card shadow-sm">
+        <div class="card-header bg-warning text-dark fw-bold small d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span><i class="bi bi-people-fill me-1"></i> REKAPITULASI DENDA SELURUH ANGGOTA</span>
+          <button id="btnDownloadDendaPDF" class="btn btn-sm btn-danger py-1 px-2 fw-semibold" onclick="downloadRiwayatDenda()">
+            <i class="bi bi-file-earmark-pdf me-1"></i> Cetak PDF
+          </button>
+        </div>
+
+        <!-- BAR FILTER & PENCARIAN -->
+        <div class="p-2 p-md-3 bg-light border-bottom">
+          <div class="row g-2">
+            <div class="col-12 col-md-6">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                <input type="text" id="filterCariDenda" class="form-control" placeholder="Cari nama anggota atau bidang..." oninput="renderTabelRekapDenda()">
+              </div>
+            </div>
+            <div class="col-8 col-md-4">
+              <select id="filterStatusDenda" class="form-select form-select-sm" onchange="renderTabelRekapDenda()">
+                <option value="all">Semua Status Anggota</option>
+                <option value="tunggakan">Ada Tunggakan (Sisa &gt; 0)</option>
+                <option value="lunas">Lunas / Tanpa Denda (Rp 0)</option>
+              </select>
+            </div>
+            <div class="col-4 col-md-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="resetFilterDenda()">
+                <i class="bi bi-arrow-clockwise"></i> Reset
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div class="table-responsive">
-          <table class="table table-sm table-hover m-0">
+          <table class="table table-sm table-hover align-middle m-0" id="tabelRekapDendaUtama">
             <thead class="table-light text-center">
-              <tr><th>NO</th><th>NAMA</th><th>BIDANG</th><th>DENDA</th><th>BAYAR</th><th>SISA</th></tr>
+              <tr>
+                <th style="width: 45px;">NO</th>
+                <th class="text-start">NAMA</th>
+                <th>BIDANG</th>
+                <th>DENDA</th>
+                <th>BAYAR</th>
+                <th>SISA</th>
+                <th id="thAksiDenda" style="width: 115px;">AKSI</th>
+              </tr>
             </thead>
             <tbody id="tabelRiwayatDendaBody"></tbody>
             <tfoot class="table-dark fw-bold text-center">
               <tr>
                 <td colspan="3">TOTAL KESELURUHAN</td>
-                <td id="totalDendaAll">0</td>
-                <td id="totalBayarAll">0</td>
-                <td id="totalSisaAll" class="text-warning">0</td>
+                <td id="totalDendaAll">Rp 0</td>
+                <td id="totalBayarAll">Rp 0</td>
+                <td id="totalSisaAll" class="text-warning">Rp 0</td>
+                <td id="tdFooterAksiDenda"></td>
               </tr>
             </tfoot>
           </table>
         </div>
       </div>
     </div>
-
+    
     <!-- ==================== PAGE: PROFIL ==================== -->
     <div id="page-profil" class="page hidden">
       <div class="card p-4 mx-auto" style="max-width: 480px;">
@@ -1651,6 +1718,8 @@
           </div>
         </div>
       </div>
+
+      
       <div class="modal-footer border-0">
         <button class="btn btn-light" data-bs-dismiss="modal">Batal</button>
         <button class="btn btn-primary fw-bold px-4" id="btnProsesImportCSV" onclick="prosesImportCSV()" disabled>
@@ -1659,6 +1728,63 @@
       </div>
     </div>
   </div>
+
+
+  <!-- ==================== MODAL RINCIAN DENDA NASABAH (ADMIN) ==================== -->
+<div class="modal fade" id="modalDetailDenda" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content rounded-4 border-0 shadow">
+      <div class="modal-header bg-dark text-white">
+        <div>
+          <h5 class="modal-title fw-bold mb-0" id="judulModalDetailDenda">Rincian Denda Anggota</h5>
+          <small class="text-white-50" id="subjudulModalDetailDenda">-</small>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-3 p-md-4">
+        <div class="row g-2 mb-3 text-center">
+          <div class="col-4">
+            <div class="p-2 rounded-3 bg-danger bg-opacity-10 border border-danger-subtle">
+              <div class="small text-muted">Total Denda</div>
+              <div class="fw-bold text-danger" id="detailTotalDenda">Rp 0</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="p-2 rounded-3 bg-success bg-opacity-10 border border-success-subtle">
+              <div class="small text-muted">Total Bayar</div>
+              <div class="fw-bold text-success" id="detailTotalBayar">Rp 0</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="p-2 rounded-3 bg-warning bg-opacity-10 border border-warning-subtle">
+              <div class="small text-muted">Sisa Tunggakan</div>
+              <div class="fw-bold text-dark" id="detailSisaDenda">Rp 0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-responsive" style="max-height: 340px;">
+          <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-light text-center">
+              <tr>
+                <th style="width: 95px;">Tanggal</th>
+                <th style="width: 105px;">Jenis</th>
+                <th class="text-start">Keterangan</th>
+                <th class="text-end" style="width: 105px;">Denda</th>
+                <th class="text-end" style="width: 105px;">Bayar</th>
+                <th style="width: 55px;">Hapus</th>
+              </tr>
+            </thead>
+            <tbody id="bodyModalDetailDenda"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer border-0">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
