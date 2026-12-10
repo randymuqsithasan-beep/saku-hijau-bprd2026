@@ -3318,13 +3318,13 @@ function jalankanFilterJual() {
 
   if (tglCari) {
   muatFotoNota(tglCari);
-} else {
-  const container = document.getElementById('containerBuktiFoto');
-  const listFoto = document.getElementById(isNasabah ? 'listFotoNasabah' : 'listFotoFilter');
-  if (container) container.style.display = 'none';
-  if (listFoto) listFoto.innerHTML = '';
+  } else {
+    const container = document.getElementById('containerBuktiFoto');
+    const listFoto = document.getElementById(isNasabah ? 'listFotoNasabah' : 'listFotoFilter');
+    if (container) container.style.display = 'none';
+    if (listFoto) listFoto.innerHTML = '';
+  }
 }
-
 function resetFilterJual() {
   document.getElementById('cariTglJual').value = '';
   jalankanFilterJual();
