@@ -4302,9 +4302,11 @@ function formatTanggalBulanTahun(isoDate) {
 }
 
 async function downloadRiwayatDenda() {
-  const filtered = urutkanGrupBidangAbjad(getFilteredRekapDenda());
+  const filtered = urutkanGrupBidangAbjad(
+    getFilteredRekapDenda().filter(r => r.sisa > 0)
+  );
   if (!filtered || filtered.length === 0) {
-    return Swal.fire('Info', 'Belum ada data rekap denda untuk dicetak.', 'info');
+    return Swal.fire('Info', 'Tidak ada data tunggakan denda (semua sudah lunas) untuk dicetak.', 'info');
   }
 
   // Ambil rentang periode otomatis (dari tanggal paling awal s.d. tanggal paling akhir)
@@ -4347,7 +4349,7 @@ async function downloadRiwayatDenda() {
           <td style="padding: 3.5px 6px; border: 1px solid #cbd5e1; text-align: center;">${r.bidang}</td>
           <td style="padding: 3.5px 8px; border: 1px solid #cbd5e1; text-align: right;">${fmtRp(r.denda)}</td>
           <td style="padding: 3.5px 8px; border: 1px solid #cbd5e1; text-align: right; color: #15803d;">${fmtRp(r.bayar)}</td>
-          <td style="padding: 3.5px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: ${r.sisa > 0 ? '#dc2626' : '#0f172a'};">${r.sisa > 0 ? fmtRp(r.sisa) : 'Lunas'}</td>
+          <td style="padding: 3.5px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: #dc2626;">${fmtRp(r.sisa)}</td>
         </tr>
       `;
     })
@@ -4426,7 +4428,7 @@ async function downloadRiwayatDenda() {
   } finally {
     document.body.removeChild(wrapper);
   }
-}  
+}
 // ============================================================
 // 13. PENARIKAN DANA (ITERASI 20 PUTARAN + SISA KE KAS GAS)
 // ============================================================
